@@ -1,5 +1,5 @@
-import { activeMonthKey } from "../shared/utils.js";
-import { loadSubTab, saveSubTab } from "../shared/ui-persist.js";
+import { activeMonthKey, COURSE_START_MONTH } from "../shared/utils.js";
+import { loadSubTab } from "../shared/ui-persist.js";
 import { ui, fetchStateFromSupabase } from "./data.js";
 import { render } from "./render.js";
 import { setupEvents } from "./events.js";
@@ -16,8 +16,13 @@ export function resetModule() {
   dataLoaded = false;
 }
 
+function defaultViewedMonth() {
+  const cur = activeMonthKey();
+  return cur < COURSE_START_MONTH ? COURSE_START_MONTH : cur;
+}
+
 export async function activate() {
-  if (!ui.viewedMonthKey) ui.viewedMonthKey = activeMonthKey();
+  if (!ui.viewedMonthKey) ui.viewedMonthKey = defaultViewedMonth();
   if (!eventsReady) {
     setupEvents();
     eventsReady = true;
@@ -26,9 +31,8 @@ export async function activate() {
     await fetchStateFromSupabase();
     dataLoaded = true;
   }
-  loadSubTab("maison", "gestion");
-  ui.subTab = "gestion";
-  saveSubTab("maison", "gestion");
+  ui.subTab = loadSubTab("maison", ui.subTab);
+  if (ui.subTab !== "course" && ui.subTab !== "depenses") ui.subTab = "course";
   render();
 }
 

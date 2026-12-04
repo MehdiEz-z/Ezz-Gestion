@@ -29,11 +29,17 @@ async function onClick(e) {
 
   if (action === "open-month-panel") { ui.monthPanelOpen = true; render(); }
   else if (action === "close-month-panel") { ui.monthPanelOpen = false; render(); }
+  else if (action === "set-subtab") {
+    const tab = target.dataset.tab;
+    if (tab !== "course" && tab !== "depenses") return;
+    ui.subTab = tab;
+    saveSubTab("maison", tab);
+    ui.modal = null;
+    render();
+  }
   else if (action === "select-month") {
     ui.viewedMonthKey = target.dataset.month;
     ui.monthPanelOpen = false;
-    ui.subTab = "gestion";
-    saveSubTab("maison", ui.subTab);
     render();
   }
   else if (action === "toggle-card") {

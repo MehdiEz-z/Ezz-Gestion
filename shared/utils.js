@@ -1,4 +1,5 @@
 export const APP_START_MONTH = "2026-09";
+export const COURSE_START_MONTH = "2026-12";
 export const EAU_START_MONTH = "2026-08";
 export const TRESORERIE_START_MONTH = APP_START_MONTH;
 
