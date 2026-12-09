@@ -1,6 +1,17 @@
 import { supabaseClient } from "../shared/supabase.js";
 import { isAdmin, currentUser } from "../shared/auth.js";
-import { flash, getErrorMessage, money, getDisplayWeekSegments } from "../shared/utils.js";
+import {
+  flash, getErrorMessage, money, getDisplayWeekSegments, findDisplayWeekSegmentForDate, activeMonthKey,
+} from "../shared/utils.js";
+
+/** Semaines affichées : passées + active ; pas les semaines futures du mois en cours. */
+export function visibleWeekSegments(monthKey) {
+  const segments = getDisplayWeekSegments(monthKey);
+  if (monthKey !== activeMonthKey()) return segments;
+  const today = findDisplayWeekSegmentForDate(new Date(), monthKey);
+  if (!today) return segments;
+  return segments.filter(seg => seg.periodKey <= today.periodKey);
+}
 
 export let state = {
   budgetMois: {},
@@ -93,7 +104,7 @@ export function courseTotalsSnapshot(monthKey) {
   let consomme = monthSpentTotal(monthKey);
   let reste = Math.max(0, mb - monthSpentTotal(monthKey));
 
-  for (const seg of getDisplayWeekSegments(monthKey)) {
+  for (const seg of visibleWeekSegments(monthKey)) {
     const wb = weekBudget(seg.periodKey) ?? 0;
     const wc = weekSpentTotal(seg.periodKey);
     budget += wb;
