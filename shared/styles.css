@@ -227,14 +227,23 @@ main { padding: 14px 16px 16px; flex: 1; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 52px;
+  box-sizing: border-box;
+  flex: 0 0 58px;
+  width: 58px;
+  min-height: 30px;
   padding: 4px 6px;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
   color: var(--ink);
+}
+
+.produit-prix-cell:empty::before {
+  content: "\00a0";
+  visibility: hidden;
 }
 
 .treasury-hero {
