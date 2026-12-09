@@ -282,8 +282,10 @@ function formatProduitPrix(p) {
 }
 
 function renderProduitPrixRow(p) {
-  const min = money(Number(p.prix_min));
-  const max = money(Number(p.prix_max));
+  const minN = Number(p.prix_min);
+  const maxN = Number(p.prix_max);
+  const min = money(minN);
+  const max = minN === maxN ? "" : money(maxN);
   return `
     <li class="item-row produit-prix-row">
       <div class="item-name produit-prix-name" dir="auto">${esc(p.nom)}</div>
