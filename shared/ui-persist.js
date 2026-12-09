@@ -25,6 +25,10 @@ export function preserveScroll(renderFn) {
     i,
     left: el.scrollLeft,
   }));
+  const searchEl = document.querySelector('[data-input="produit-search"]');
+  const searchFocus = searchEl && document.activeElement === searchEl;
+  const selStart = searchFocus ? searchEl.selectionStart : null;
+  const selEnd = searchFocus ? searchEl.selectionEnd : null;
   renderFn();
   requestAnimationFrame(() => {
     if (main) main.scrollTop = mainScroll;
@@ -32,6 +36,15 @@ export function preserveScroll(renderFn) {
     chipScrolls.forEach(({ i, left }) => {
       if (next[i]) next[i].scrollLeft = left;
     });
+    if (searchFocus) {
+      const el = document.querySelector('[data-input="produit-search"]');
+      if (el) {
+        el.focus();
+        if (selStart != null && selEnd != null) {
+          try { el.setSelectionRange(selStart, selEnd); } catch { /* type incompatible */ }
+        }
+      }
+    }
   });
 }
 
