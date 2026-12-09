@@ -3,7 +3,7 @@ import { dismissModal, saveSubTab } from "../shared/ui-persist.js";
 import {
   ui,
   setMonthBudget, setWeekBudget,
-  addPeriodConsumption, closePeriod,
+  applyPeriodConsumption, closePeriod,
 } from "./data.js";
 import { render } from "./render.js";
 import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
@@ -42,18 +42,22 @@ async function onClick(e) {
     ui.monthPanelOpen = false;
     render();
   }
-  else if (action === "toggle-card") {
-    const key = target.dataset.key;
-    if (ui.expanded.has(key)) ui.expanded.delete(key);
-    else ui.expanded.add(key);
-    render();
-  }
   else if (action === "open-edit-budget") {
     if (target.dataset.budgetType === "month") {
       ui.modal = { type: "edit-budget", budgetType: "month", monthKey: target.dataset.monthKey };
     } else {
       ui.modal = { type: "edit-budget", budgetType: "week", weekStart: target.dataset.weekStart };
     }
+    render();
+  }
+  else if (action === "open-course-amount") {
+    if (target.disabled) return;
+    ui.modal = {
+      type: "course-amount",
+      periodType: target.dataset.periodType,
+      periodKey: target.dataset.periodKey,
+      sign: target.dataset.sign,
+    };
     render();
   }
   else if (action === "open-close-period") {
@@ -83,17 +87,7 @@ async function onSubmit(e) {
   await guardFormSubmit(form, async () => {
     const type = form.dataset.form;
 
-    if (type === "set-month-budget") {
-      const n = parseFloat(form.amount.value);
-      if (!isNaN(n) && n >= 0) await setMonthBudget(ui.viewedMonthKey, n);
-      render();
-    }
-    else if (type === "set-week-budget") {
-      const n = parseFloat(form.amount.value);
-      if (!isNaN(n) && n >= 0) await setWeekBudget(form.dataset.weekStart, n);
-      render();
-    }
-    else if (type === "edit-budget") {
+    if (type === "edit-budget") {
       const n = parseFloat(form.amount.value);
       if (isNaN(n) || n < 0) return;
       let ok;
@@ -102,11 +96,14 @@ async function onSubmit(e) {
       if (ok) ui.modal = null;
       render();
     }
-    else if (type === "add-consumption") {
-      const n = parseFloat(form.amount.value);
-      if (isNaN(n) || n <= 0) return;
-      const ok = await addPeriodConsumption(form.dataset.periodType, form.dataset.periodKey, n);
-      if (ok) form.reset();
+    else if (type === "course-amount") {
+      const ok = await applyPeriodConsumption(
+        form.dataset.periodType,
+        form.dataset.periodKey,
+        form.dataset.sign,
+        form.amount.value,
+      );
+      if (ok) ui.modal = null;
       render();
     }
   });

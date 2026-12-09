@@ -1,6 +1,6 @@
 import { supabaseClient } from "../shared/supabase.js";
 import { isAdmin, currentUser } from "../shared/auth.js";
-import { flash, getErrorMessage, money } from "../shared/utils.js";
+import { flash, getErrorMessage, money, getDisplayWeekSegments } from "../shared/utils.js";
 
 export let state = {
   budgetMois: {},
@@ -87,10 +87,19 @@ export function weekSpentTotal(isoWeekStart) {
   return getPeriodeState("hebdo", isoWeekStart).consomme;
 }
 
-export function courseMonthSnapshot(monthKey) {
-  const budget = monthBudget(monthKey);
-  const consomme = monthSpentTotal(monthKey);
-  const reste = budget != null ? Math.max(0, budget - consomme) : null;
+export function courseTotalsSnapshot(monthKey) {
+  const mb = monthBudget(monthKey) ?? 0;
+  let budget = mb;
+  let consomme = monthSpentTotal(monthKey);
+  let reste = Math.max(0, mb - monthSpentTotal(monthKey));
+
+  for (const seg of getDisplayWeekSegments(monthKey)) {
+    const wb = weekBudget(seg.periodKey) ?? 0;
+    const wc = weekSpentTotal(seg.periodKey);
+    budget += wb;
+    consomme += wc;
+    reste += Math.max(0, wb - wc);
+  }
   return { budget, consomme, reste };
 }
 
@@ -158,7 +167,29 @@ export async function setWeekBudget(isoWeekStart, amount) {
   return true;
 }
 
-export async function addPeriodConsumption(type, cle, amount) {
+async function upsertConsumptionTotal(type, cle, newTotal) {
+  const cloture = getPeriodeState(type, cle).cloture_le;
+  const now = new Date().toISOString();
+  const { data, error } = await supabaseClient.from("course_periode_consommation")
+    .upsert({
+      type_periode: type,
+      cle_periode: cle,
+      consomme_total: newTotal,
+      cloture_le: cloture,
+      date_modification: now,
+    }, { onConflict: "type_periode,cle_periode" })
+    .select()
+    .single();
+  if (error) {
+    flash(getErrorMessage(error, "Erreur consommation."), true);
+    return false;
+  }
+  state.periodes[periodeKey(type, cle)] = data;
+  return true;
+}
+
+/** @param {"in"|"out"} sign */
+export async function applyPeriodConsumption(type, cle, sign, amount) {
   if (!isAdmin) return false;
   if (isPeriodClosed(type, cle)) {
     flash("Période clôturée.", true);
@@ -177,30 +208,29 @@ export async function addPeriodConsumption(type, cle, amount) {
     flash("Définis d'abord le budget de la semaine.", true);
     return false;
   }
-  if (!canAddPeriodConsumption(type, cle, amt)) {
-    flash(type === "mensuel"
-      ? "Le montant dépasse le budget mensuel."
-      : "Le montant dépasse le budget de la semaine.", true);
+  const prev = type === "mensuel" ? monthSpentTotal(cle) : weekSpentTotal(cle);
+
+  if (sign === "in") {
+    if (!canAddPeriodConsumption(type, cle, amt)) {
+      flash(type === "mensuel"
+        ? "Le montant dépasse le budget mensuel."
+        : "Le montant dépasse le budget de la semaine.", true);
+      return false;
+    }
+    const ok = await upsertConsumptionTotal(type, cle, prev + amt);
+    if (!ok) return false;
+    checkBudgetAlert(type, cle);
+    flash("Consommation ajoutée.");
+    return true;
+  }
+
+  if (amt > prev + 0.001) {
+    flash(`Le montant dépasse le consommé (${money(prev)} DH).`, true);
     return false;
   }
-  const prev = type === "mensuel" ? monthSpentTotal(cle) : weekSpentTotal(cle);
-  const newTotal = prev + amt;
-  const cloture = getPeriodeState(type, cle).cloture_le;
-  const now = new Date().toISOString();
-  const { data, error } = await supabaseClient.from("course_periode_consommation")
-    .upsert({
-      type_periode: type,
-      cle_periode: cle,
-      consomme_total: newTotal,
-      cloture_le: cloture,
-      date_modification: now,
-    }, { onConflict: "type_periode,cle_periode" })
-    .select()
-    .single();
-  if (error) { flash(getErrorMessage(error, "Erreur consommation."), true); return false; }
-  state.periodes[periodeKey(type, cle)] = data;
-  checkBudgetAlert(type, cle);
-  flash("Consommation ajoutée.");
+  const ok = await upsertConsumptionTotal(type, cle, Math.max(0, prev - amt));
+  if (!ok) return false;
+  flash("Consommation retirée.");
   return true;
 }
 
