@@ -306,7 +306,7 @@ function renderProduitPrixCard() {
         type="text"
         inputmode="search"
         data-input="produit-search"
-        placeholder="Rechercher (début du nom)…"
+        placeholder="Rechercher"
         dir="auto"
         lang="ar"
         value="${esc(ui.produitSearch)}"
@@ -372,7 +372,7 @@ function renderAddProduitPrixModal() {
         <div class="sheet-title">Ajouter un produit <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
         <form class="form-col" data-form="add-produit-prix">
           <input class="field" name="nom" placeholder="Nom du produit" dir="auto" required autofocus />
-          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Prix constaté (DH)" required />
+          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Prix" required />
           <button type="submit" class="btn-primary">Enregistrer</button>
         </form>
       </div>
@@ -386,9 +386,8 @@ function renderEditProduitPrixModal(m) {
     <div class="overlay" data-overlay-close="modal">
       <div class="sheet">
         <div class="sheet-title"><span dir="auto">${esc(p.nom)}</span> <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
-        <p class="small-label" style="margin-bottom:12px">Prix actuel : ${formatProduitPrix(p)}</p>
         <form class="form-col" data-form="edit-produit-prix" data-produit-id="${p.id}">
-          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Nouveau prix constaté (DH)" required autofocus />
+          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Nouveau prix" required autofocus />
           <button type="submit" class="btn-primary">Enregistrer</button>
         </form>
       </div>
@@ -421,7 +420,7 @@ function renderEditBudgetModal(m) {
       <div class="sheet">
         <div class="sheet-title">${title} <button class="close-btn" data-action="close-modal">✕</button></div>
         <form class="form-col" data-form="edit-budget" data-budget-type="${m.budgetType}" ${isMonth ? `data-month-key="${m.monthKey}"` : `data-week-start="${m.weekStart}"`}>
-          <input class="field" name="amount" type="number" min="0" step="0.01" value="${val}" placeholder="Budget en DH" required />
+          <input class="field" name="amount" type="number" min="0" step="0.01" value="${val}" placeholder="Budget" required />
           <button type="submit" class="btn-primary">Enregistrer</button>
         </form>
       </div>
