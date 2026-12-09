@@ -1,12 +1,12 @@
 import {
   ui,
-  monthSpentTotal, weekSpentTotal, courseMonthSnapshot,
-  isPeriodClosed, getPeriodeState, monthBudget, weekBudget,
+  monthSpentTotal, weekSpentTotal, courseTotalsSnapshot,
+  isPeriodClosed, monthBudget, weekBudget,
   canAddPeriodConsumption,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
-  activeMonthKey, esc, formatDateFull, formatDateShort,
+  activeMonthKey, esc, formatDateShort,
   getDisplayWeekSegments, findDisplayWeekSegmentForDate, monthChipLabel,
   monthLabel, monthsRangeFrom, money, toISO, COURSE_START_MONTH,
 } from "../shared/utils.js";
@@ -53,231 +53,215 @@ export function render() {
 }
 
 function renderBudgetProgress(budget, total, colorVar) {
-  const pct = budget > 0 ? Math.min(100, (total / Number(budget)) * 100) : 0;
-  const over = total > Number(budget);
+  const b = Number(budget) || 0;
+  const pct = b > 0 ? Math.min(100, (total / b) * 100) : 0;
+  const over = b > 0 && total > b;
   return `
     <div class="progress-row">
       <div class="progress-track">
         <div class="progress-fill" style="width:${pct}%;background:${over ? "var(--danger)" : colorVar}"></div>
       </div>
-    </div>
-    ${over ? `<div class="small-label danger">Budget dépassé de ${money(total - Number(budget))} DH</div>` : ""}`;
-}
-
-function renderBudgetProgressRow(budget, total, colorVar, editBtnHtml) {
-  return `
-    <div class="progress-edit-row">
-      <div class="progress-edit-track">${renderBudgetProgress(budget, total, colorVar)}</div>
-      ${editBtnHtml || ""}
     </div>`;
 }
 
-function renderBudgetEditBtn(budgetType, attrs) {
+function renderPeriodActions(type, cle, { budget, consumed, showEdit, showClose, canAdd, canSubtract }) {
   if (!isAdmin) return "";
-  return `<button type="button" class="icon-btn edit" data-action="open-edit-budget" data-budget-type="${budgetType}" ${attrs} title="Modifier">✏️</button>`;
-}
+  const periodType = type === "month" ? "mensuel" : "hebdo";
+  const attrs = type === "month"
+    ? `data-period-type="mensuel" data-period-key="${esc(cle)}"`
+    : `data-period-type="hebdo" data-period-key="${esc(cle)}"`;
+  const editAttrs = type === "month"
+    ? `data-action="open-edit-budget" data-budget-type="month" data-month-key="${cle}"`
+    : `data-action="open-edit-budget" data-budget-type="week" data-week-start="${cle}"`;
 
-function closedBanner(type, cle) {
-  const cloture = getPeriodeState(type, cle).cloture_le;
-  if (!cloture) return "";
-  const d = formatDateFull(new Date(cloture));
-  return `<div class="small-label" style="margin-top:8px">🔒 Période clôturée le ${d}</div>`;
-}
+  let budgetBtn = "";
+  if (showClose) {
+    budgetBtn = `<button type="button" class="icon-btn" data-action="open-close-period" ${attrs} title="Clôturer">🔒</button>`;
+  } else if (showEdit) {
+    budgetBtn = `<button type="button" class="icon-btn edit" ${editAttrs} title="Modifier le budget">✏️</button>`;
+  }
 
-function renderConsumptionForm(type, cle, canAdd) {
-  if (!canAdd) return "";
-  return `
-    <form class="inline-form" data-form="add-consumption" data-period-type="${type}" data-period-key="${esc(cle)}">
-      <input class="field" name="amount" type="number" min="0.01" step="0.01" placeholder="Montant" required />
-      <button type="submit" class="btn-small" style="background:${type === "mensuel" ? "var(--month)" : "var(--week)"}">Ajouter</button>
-    </form>`;
-}
+  const amountBtns = budget != null ? `
+    <button type="button" class="icon-btn add" data-action="open-course-amount" data-sign="in" ${attrs} title="Ajouter conso" ${canAdd ? "" : "disabled"}>＋</button>
+    <button type="button" class="icon-btn" data-action="open-course-amount" data-sign="out" ${attrs} title="Retirer conso" ${canSubtract ? "" : "disabled"}>−</button>
+  ` : "";
 
-function renderCloseBtn(type, cle, show) {
-  if (!show || !isAdmin) return "";
-  return `
-    <button type="button" class="btn-secondary" style="margin-top:12px;width:100%" data-action="open-close-period" data-period-type="${type}" data-period-key="${esc(cle)}">Clôturer la période</button>`;
+  return `<div class="item-actions">${budgetBtn}${amountBtns}</div>`;
 }
 
 function renderCourseSummaryCard(monthKey) {
-  const s = courseMonthSnapshot(monthKey);
-  const budgetLabel = s.budget != null ? `${money(s.budget)} DH` : "—";
-  const resteLabel = s.reste != null ? `${money(s.reste)} DH` : "—";
-  const denom = s.budget != null && s.budget > 0 ? s.budget : (s.consomme || 1);
-  const pct = s.budget != null && s.budget > 0 ? Math.min(100, (s.consomme / denom) * 100) : 0;
+  const s = courseTotalsSnapshot(monthKey);
+  const denom = s.budget > 0 ? s.budget : (s.consomme || 1);
+  const pct = s.budget > 0 ? Math.min(100, (s.consomme / denom) * 100) : 0;
 
   return `
     <div class="card" style="border-color:var(--month)">
       <div class="card-head">
         <div class="card-title" style="color:var(--month)">Total courses</div>
         <div class="card-preview" style="text-align:right">
-          Budget : ${budgetLabel}<br>
+          Budget : ${money(s.budget)} DH<br>
           Consommé : ${money(s.consomme)} DH<br>
-          <span class="small-label success">Reste : ${resteLabel}</span>
+          <span class="small-label success">Reste : ${money(s.reste)} DH</span>
         </div>
       </div>
       <div class="card-body open">
-        ${s.budget != null ? `
         <div class="progress-row">
           <div class="progress-track">
             <div class="progress-fill" style="width:${pct}%;background:var(--month)"></div>
           </div>
-        </div>` : `<div class="small-label">Budget mensuel non défini.</div>`}
-      </div>
-    </div>`;
-}
-
-function renderPeriodHead({
-  title, titleColor, periodLabel, budget, consumed,
-  badges, progressHtml, toggleKey, canToggle,
-}) {
-  const open = ui.expanded.has(toggleKey);
-  const hasBudget = budget != null;
-  const toggleAttr = canToggle ? `data-action="toggle-card" data-key="${toggleKey}"` : "";
-  return `
-    <div class="card-head course-period-card-head" ${toggleAttr}>
-      <div class="course-period-top">
-        <div class="course-period-left">
-          <div class="card-title" style="color:${titleColor}">${title}</div>
-          <div class="card-range">${periodLabel}</div>
-          <div class="course-period-badges">${badges.filter(Boolean).join(" ")}</div>
         </div>
-        ${hasBudget || canToggle ? `
-        <div class="course-period-preview-wrap">
-          ${hasBudget ? `
-            <div class="card-preview">
-              ${money(budget)} DH<br>
-              <span class="small-label">Consommé : ${consumed}</span>
-            </div>` : ""}
-          ${canToggle ? `<span class="chevron">${open ? "▲" : "▼"}</span>` : ""}
-        </div>` : ""}
       </div>
-      ${hasBudget
-    ? `<div class="course-period-progress">${progressHtml}</div>`
-    : `<div class="small-label" style="margin-top:4px">Budget non défini</div>`}
     </div>`;
 }
 
-function renderCourseTab(monthKey) {
+function renderMonthCard(monthKey) {
   const isActiveMonth = monthKey === activeMonthKey();
-  const monthBudgetVal = monthBudget(monthKey);
-  const monthTotal = monthSpentTotal(monthKey);
-  const monthClosed = isPeriodClosed("mensuel", monthKey);
-  const monthKeyStr = "month:" + monthKey;
-  const monthOpen = ui.expanded.has(monthKeyStr);
-  const monthBodyOpen = monthBudgetVal === undefined ? true : monthOpen;
-  const canEditMonthBudget = isActiveMonth && !monthClosed && monthBudgetVal !== undefined;
-  const canAddMonth = isActiveMonth && !monthClosed && monthBudgetVal != null
-    && canAddPeriodConsumption("mensuel", monthKey);
-  const canCloseMonth = !monthClosed && monthBudgetVal != null
-    && isPeriodEndReached(lastDayOfMonthKey(monthKey));
-  const monthCanToggle = monthBudgetVal !== undefined;
+  const budget = monthBudget(monthKey);
+  const consumed = monthSpentTotal(monthKey);
+  const closed = isPeriodClosed("mensuel", monthKey);
+  const canClose = !closed && budget != null && isPeriodEndReached(lastDayOfMonthKey(monthKey));
+  const showEdit = !closed && !canClose && isAdmin && isActiveMonth;
+  const canAdd = !closed && budget != null && canAddPeriodConsumption("mensuel", monthKey);
+  const canSubtract = !closed && consumed > 0.001;
 
-  const monthHead = renderPeriodHead({
-    title: "Budget mensuel",
-    titleColor: "var(--month)",
-    periodLabel: monthLabel(monthKey),
-    budget: monthBudgetVal,
-    consumed: `${money(monthTotal)} DH`,
-    badges: [
-      `<span class="badge ${isActiveMonth ? "badge-current" : "badge-past"}">${isActiveMonth ? "Mois en cours" : "Consultation"}</span>`,
-      monthClosed ? `<span class="badge badge-past">Clôturé</span>` : "",
-      monthBudgetVal !== undefined && monthTotal > Number(monthBudgetVal) ? `<span class="badge badge-danger">Dépassé</span>` : "",
-    ],
-    progressHtml: monthBudgetVal !== undefined
-      ? renderBudgetProgressRow(monthBudgetVal, monthTotal, "var(--month)", canEditMonthBudget ? renderBudgetEditBtn("month", `data-month-key="${monthKey}"`) : "")
-      : "",
-    toggleKey: monthKeyStr,
-    canToggle: monthCanToggle,
-  });
+  const badges = [
+    isActiveMonth && !closed ? `<span class="badge badge-current">Mois en cours</span>` : "",
+    closed ? `<span class="badge badge-past">Clôturé</span>` : "",
+    budget != null && consumed > Number(budget) ? `<span class="badge badge-danger">Dépassé</span>` : "",
+  ].filter(Boolean).join(" ");
 
-  const monthCard = `
+  if (closed) {
+    return `
+      <div class="card" style="border-color:var(--month)">
+        <div class="card-head course-period-card-head">
+          <div class="course-period-top">
+            <div class="course-period-left">
+              <div class="card-title" style="color:var(--month)">Budget mensuel</div>
+              <div class="card-range">${monthLabel(monthKey)}</div>
+              <div class="course-period-badges">${badges}</div>
+            </div>
+            <div class="card-preview">
+              ${budget != null ? `${money(budget)} DH` : `${money(0)} DH`}<br>
+              <span class="small-label">Consommé : ${money(consumed)} DH</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  return `
     <div class="card" style="border-color:var(--month)">
-      ${monthHead}
-      <div class="card-body ${monthBodyOpen ? "open" : ""}">
-        ${monthBudgetVal === undefined ? (
-    isActiveMonth && !monthClosed ? `
-          <form class="inline-form" data-form="set-month-budget">
-            <input class="field" name="amount" type="number" min="0" step="0.01" placeholder="Définir le budget en DH" required />
-            <button type="submit" class="btn-small" style="background:var(--month)">Fixer</button>
-          </form>` : `<div class="small-label">Budget non défini pour ce mois.</div>`
-  ) : `
-          ${closedBanner("mensuel", monthKey)}
-          ${renderConsumptionForm("mensuel", monthKey, canAddMonth)}
-          ${renderCloseBtn("mensuel", monthKey, canCloseMonth)}
-        `}
-      </div>
-    </div>`;
-
-  const weekCards = getDisplayWeekSegments(monthKey).map(seg => {
-    const isoWs = seg.periodKey;
-    const n = seg.number;
-    const status = weekSegmentStatus(seg, monthKey, isActiveMonth);
-    const closed = isPeriodClosed("hebdo", isoWs);
-    const budget = weekBudget(isoWs);
-    const total = weekSpentTotal(isoWs);
-    const key = "week:" + isoWs;
-    const canToggle = status !== "future" && budget !== undefined;
-    const open = ui.expanded.has(key);
-    const weekBodyOpen = budget === undefined
-      ? (status === "current" && !closed)
-      : (open && status !== "future");
-    const canEditWeek = status === "current" && budget !== undefined && !closed;
-    const canAddWeek = isActiveMonth && status !== "future" && !closed && budget != null
-      && canAddPeriodConsumption("hebdo", isoWs);
-    const canCloseWeek = !closed && budget != null && status !== "future"
-      && isPeriodEndReached(seg.end);
-    const overWeek = budget !== undefined && total > Number(budget);
-
-    const weekHead = status === "future" ? `
       <div class="card-head course-period-card-head">
         <div class="course-period-top">
+          <div class="course-period-left">
+            <div class="card-title" style="color:var(--month)">Budget mensuel</div>
+            <div class="card-range">${monthLabel(monthKey)}</div>
+            <div class="course-period-badges">${badges}</div>
+          </div>
+          <div class="card-preview">
+            ${budget != null ? `${money(budget)} DH` : `${money(0)} DH`}<br>
+            <span class="small-label">Consommé : ${money(consumed)} DH</span>
+          </div>
+        </div>
+        ${budget != null ? `<div class="course-period-progress">${renderBudgetProgress(budget, consumed, "var(--month)")}</div>` : ""}
+      </div>
+      <div class="card-body open">
+        <li class="item-row" style="list-style:none">
+          <div class="item-name">${budget == null ? "Budget non défini" : `Reste : ${money(Math.max(0, budget - consumed))} DH`}</div>
+          ${renderPeriodActions("month", monthKey, { budget, consumed, showEdit, showClose: canClose, canAdd, canSubtract })}
+        </li>
+      </div>
+    </div>`;
+}
+
+function renderWeekCard(seg, monthKey, isActiveMonth) {
+  const isoWs = seg.periodKey;
+  const n = seg.number;
+  const status = weekSegmentStatus(seg, monthKey, isActiveMonth);
+  const closed = isPeriodClosed("hebdo", isoWs);
+  const budget = weekBudget(isoWs);
+  const consumed = weekSpentTotal(isoWs);
+
+  if (status === "future") {
+    return `
+      <div class="card disabled" style="border-color:var(--week)">
+        <div class="card-head course-period-card-head">
           <div class="course-period-left">
             <div class="card-title" style="color:var(--week)">Semaine ${n}</div>
             <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
             <div class="course-period-badges"><span class="badge badge-future">Verrouillée</span></div>
           </div>
         </div>
-      </div>` : renderPeriodHead({
-      title: `Semaine ${n}`,
-      titleColor: "var(--week)",
-      periodLabel: `${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}`,
-      budget,
-      consumed: `${money(total)} DH`,
-      badges: [
-        `<span class="badge ${status === "current" ? "badge-current" : "badge-past"}">${status === "current" ? "Semaine active" : "Consultation"}</span>`,
-        closed ? `<span class="badge badge-past">Clôturé</span>` : "",
-        overWeek ? `<span class="badge badge-danger">Dépassé</span>` : "",
-      ],
-      progressHtml: budget !== undefined
-        ? renderBudgetProgressRow(budget, total, "var(--week)", canEditWeek ? renderBudgetEditBtn("week", `data-week-start="${isoWs}"`) : "")
-        : "",
-      toggleKey: key,
-      canToggle,
-    });
+      </div>`;
+  }
 
+  const canClose = !closed && budget != null && isPeriodEndReached(seg.end);
+  const showEdit = !closed && !canClose && status === "current" && isAdmin;
+  const showEditNoBudget = !closed && budget == null && status === "current" && isAdmin;
+  const canAdd = !closed && budget != null && canAddPeriodConsumption("hebdo", isoWs);
+  const canSubtract = !closed && consumed > 0.001;
+
+  const badges = [
+    status === "current" && !closed ? `<span class="badge badge-current">Semaine active</span>` : "",
+    closed ? `<span class="badge badge-past">Clôturé</span>` : "",
+    budget != null && consumed > Number(budget) ? `<span class="badge badge-danger">Dépassé</span>` : "",
+  ].filter(Boolean).join(" ");
+
+  if (closed) {
     return `
-      <div class="card ${status === "future" ? "disabled" : ""}" style="border-color:var(--week)">
-        ${weekHead}
-        <div class="card-body ${weekBodyOpen ? "open" : ""}">
-          ${status === "future" ? "" : budget === undefined ? (
-      status === "current" && !closed ? `
-            <form class="inline-form" data-form="set-week-budget" data-week-start="${isoWs}">
-              <input class="field" name="amount" type="number" min="0" step="0.01" placeholder="Définir le budget en DH" required />
-              <button type="submit" class="btn-small" style="background:var(--week)">Fixer</button>
-            </form>` : `<div class="small-label">Budget non défini pour cette semaine.</div>`
-    ) : `
-            ${closedBanner("hebdo", isoWs)}
-            ${renderConsumptionForm("hebdo", isoWs, canAddWeek)}
-            ${!canAddWeek && isActiveMonth && status === "current" && !closed && budget != null
-      ? `<div class="small-label" style="margin-top:8px">Budget semaine atteint — clôturez ou ajustez le budget.</div>` : ""}
-            ${renderCloseBtn("hebdo", isoWs, canCloseWeek)}
-          `}
+      <div class="card" style="border-color:var(--week)">
+        <div class="card-head course-period-card-head">
+          <div class="course-period-top">
+            <div class="course-period-left">
+              <div class="card-title" style="color:var(--week)">Semaine ${n}</div>
+              <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
+              <div class="course-period-badges">${badges}</div>
+            </div>
+            <div class="card-preview">
+              ${money(budget ?? 0)} DH<br>
+              <span class="small-label">Consommé : ${money(consumed)} DH</span>
+            </div>
+          </div>
         </div>
       </div>`;
-  }).join("");
+  }
 
-  return `<div class="stack">${renderCourseSummaryCard(monthKey)}${monthCard}${weekCards}</div>`;
+  return `
+    <div class="card" style="border-color:var(--week)">
+      <div class="card-head course-period-card-head">
+        <div class="course-period-top">
+          <div class="course-period-left">
+            <div class="card-title" style="color:var(--week)">Semaine ${n}</div>
+            <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
+            <div class="course-period-badges">${badges}</div>
+          </div>
+          <div class="card-preview">
+            ${money(budget ?? 0)} DH<br>
+            <span class="small-label">Consommé : ${money(consumed)} DH</span>
+          </div>
+        </div>
+        ${budget != null ? `<div class="course-period-progress">${renderBudgetProgress(budget, consumed, "var(--week)")}</div>` : ""}
+      </div>
+      <div class="card-body open">
+        <li class="item-row" style="list-style:none">
+          <div class="item-name">${budget == null ? "Budget non défini" : `Reste : ${money(Math.max(0, budget - consumed))} DH`}</div>
+          ${renderPeriodActions("week", isoWs, {
+    budget,
+    consumed,
+    showEdit: showEdit || showEditNoBudget,
+    showClose: canClose,
+    canAdd,
+    canSubtract,
+  })}
+        </li>
+      </div>
+    </div>`;
+}
+
+function renderCourseTab(monthKey) {
+  const isActiveMonth = monthKey === activeMonthKey();
+  const weekCards = getDisplayWeekSegments(monthKey).map(seg => renderWeekCard(seg, monthKey, isActiveMonth)).join("");
+  return `<div class="stack">${renderCourseSummaryCard(monthKey)}${renderMonthCard(monthKey)}${weekCards}</div>`;
 }
 
 function renderMonthPanel() {
@@ -300,23 +284,46 @@ function renderMonthPanel() {
     </div>`;
 }
 
+function periodLabelFromModal(m) {
+  if (m.periodType === "mensuel") return "Budget mensuel";
+  return "Semaine";
+}
+
 function renderModal() {
   const m = ui.modal;
   if (m.type === "confirm-close") return renderConfirmCloseModal(m);
   if (m.type === "edit-budget") return renderEditBudgetModal(m);
+  if (m.type === "course-amount") return renderCourseAmountModal(m);
   return "";
+}
+
+function renderCourseAmountModal(m) {
+  const isIn = m.sign === "in";
+  const title = periodLabelFromModal(m);
+  return `
+    <div class="overlay" data-overlay-close="modal">
+      <div class="sheet">
+        <div class="sheet-title">${title} <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+        <p class="small-label" style="margin-bottom:12px">${isIn ? "Ajouter consommation" : "Retirer consommation"}</p>
+        <form class="form-col" data-form="course-amount" data-period-type="${m.periodType}" data-period-key="${esc(m.periodKey)}" data-sign="${m.sign}">
+          <input class="field" name="amount" type="number" min="0.01" step="0.01" placeholder="Montant" required autofocus />
+          <button type="submit" class="btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    </div>`;
 }
 
 function renderEditBudgetModal(m) {
   const isMonth = m.budgetType === "month";
   const current = isMonth ? monthBudget(m.monthKey) : weekBudget(m.weekStart);
-  const title = isMonth ? "Modifier budget mensuel" : "Modifier budget hebdo";
+  const title = isMonth ? "Budget mensuel" : "Budget hebdo";
+  const val = current !== undefined ? current : "";
   return `
     <div class="overlay" data-overlay-close="modal">
       <div class="sheet">
         <div class="sheet-title">${title} <button class="close-btn" data-action="close-modal">✕</button></div>
         <form class="form-col" data-form="edit-budget" data-budget-type="${m.budgetType}" ${isMonth ? `data-month-key="${m.monthKey}"` : `data-week-start="${m.weekStart}"`}>
-          <input class="field" name="amount" type="number" min="0" step="0.01" value="${current}" placeholder="Budget en DH" required />
+          <input class="field" name="amount" type="number" min="0" step="0.01" value="${val}" placeholder="Budget en DH" required />
           <button type="submit" class="btn-primary">Enregistrer</button>
         </form>
       </div>
