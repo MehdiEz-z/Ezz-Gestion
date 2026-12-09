@@ -1,32 +1,14 @@
 import {
   state, ui, STATUS_LABELS, globalStats, alertDossiers,
-  beneficiaryName, beneficiaryDossierCount, dossierSpentTotal, dossierRemainder,
+  nomMembre, nombreDossiersMembre, dossierSpentTotal, dossierRemainder,
   isDossierEditable, isDossierLocked, isDossierCareLocked, canEditCareActions,
-  categoryTotalForDossier, actionsForCategory, facilityLabel, genderLabel,
+  categoryTotalForDossier, actionsForCategory, libelleTypeLieu, libelleGenre,
   getActiveCategoriesForDossier, getAvailableCategoriesForDossier,
   isDossierCategoryAssigned, reimbursementDelayDays,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import { esc, formatDateFull, money, parseISODate, renderDateField } from "../shared/utils.js";
 import { preserveScroll } from "../shared/ui-persist.js";
-
-function renderPaymentMethodBadge(paymentMethod) {
-  const pm = paymentMethod === "especes" ? "especes" : "banque";
-  const cls = pm === "especes" ? "badge badge-pay-especes" : "badge badge-pay-carte";
-  const label = pm === "especes" ? "Espèces" : "Carte";
-  return `<span class="${cls}">${label}</span>`;
-}
-
-function renderPaymentMethodPicker(selected = "banque") {
-  const pm = selected === "especes" ? "especes" : "banque";
-  return `
-    <div class="small-label">Paiement</div>
-    <div class="segment-row">
-      <button type="button" class="segment ${pm === "banque" ? "active-month" : ""}" data-action="pick-payment-method" data-value="banque">Carte</button>
-      <button type="button" class="segment ${pm === "especes" ? "active-week" : ""}" data-action="pick-payment-method" data-value="especes">Espèces</button>
-    </div>
-    <input type="hidden" name="payment_method" value="${pm}" />`;
-}
 
 export function render() {
   preserveScroll(() => {
@@ -88,7 +70,7 @@ function renderDossierCategoryPicker(dossierId) {
     <div class="period-cat-picker">
       <div class="chip-row period-cat-scroll">
         ${available.map(c => `
-          <button type="button" class="chip chip-pick chip-pick-month" data-action="assign-dossier-category" data-dossier-id="${dossierId}" data-category-id="${c.id}">${esc(c.name)}</button>
+          <button type="button" class="chip chip-pick chip-pick-month" data-action="assign-dossier-category" data-dossier-id="${dossierId}" data-categorie-id="${c.id}">${esc(c.nom)}</button>
         `).join("")}
       </div>
     </div>`;
@@ -100,12 +82,12 @@ function renderDossierCategoryRow(d, cat) {
   const canUnassign = careEditable && total === 0 && isDossierCategoryAssigned(d.id, cat.id);
   return `
     <li class="item-row">
-      <div class="item-name">${esc(cat.name)}</div>
+      <div class="item-name">${esc(cat.nom)}</div>
       <div class="item-amount">${money(total)} DH</div>
       <div class="item-actions">
-        <button type="button" class="icon-btn" ${total === 0 ? "disabled" : ""} data-action="open-action-details" data-dossier-id="${d.id}" data-category-id="${cat.id}" title="Détails">🧾</button>
-        ${careEditable ? `<button type="button" class="icon-btn add" data-action="open-add-action" data-dossier-id="${d.id}" data-category-id="${cat.id}" title="Ajouter">＋</button>` : ""}
-        ${canUnassign ? `<button type="button" class="btn-delete" data-action="unassign-dossier-category" data-dossier-id="${d.id}" data-category-id="${cat.id}" title="Retirer">✕</button>` : ""}
+        <button type="button" class="icon-btn" ${total === 0 ? "disabled" : ""} data-action="open-action-details" data-dossier-id="${d.id}" data-categorie-id="${cat.id}" title="Détails">🧾</button>
+        ${careEditable ? `<button type="button" class="icon-btn add" data-action="open-add-action" data-dossier-id="${d.id}" data-categorie-id="${cat.id}" title="Ajouter">＋</button>` : ""}
+        ${canUnassign ? `<button type="button" class="btn-delete" data-action="unassign-dossier-category" data-dossier-id="${d.id}" data-categorie-id="${cat.id}" title="Retirer">✕</button>` : ""}
       </div>
     </li>`;
 }
@@ -118,47 +100,43 @@ function renderSyntheseTab() {
   const alertCard = alerts.length === 0
     ? `<div class="small-label">Aucune alerte.</div>`
     : alerts.map(d => {
-      const ben = state.beneficiaries.find(b => b.id === d.beneficiary_id);
+      const ben = state.membres.find(b => b.id === d.membre_id);
       return `<div class="alert-banner" style="margin-bottom:8px">
-        ${esc(d.dossier_number || "Sans N°")} — ${ben ? esc(beneficiaryName(ben)) : "—"}
-        <div class="small-label" style="color:var(--danger);margin-top:4px">Dépôt CNSS : ${formatDateFull(parseISODate(d.cnss_deposit_date))} · Aucun remboursement</div>
+        ${esc(d.numero_dossier || "Sans N°")} — ${ben ? esc(nomMembre(ben)) : "—"}
+        <div class="small-label" style="color:var(--danger);margin-top:4px">Dépôt CNSS : ${formatDateFull(parseISODate(d.date_depot_cnss))} · Aucun remboursement</div>
       </div>`;
     }).join("");
 
   const totalReimb = s.totalCnss + s.totalAss;
-  const withdrawn = state.reimbWithdrawnTotal;
-  const withdrawKey = "maladie-reimb-withdraw";
-  const withdrawOpen = ui.expanded.has(withdrawKey);
+  const withdrawn = state.totalRetire;
+  const reste = Math.max(0, totalReimb - withdrawn);
   const withdrawPct = totalReimb > 0 ? Math.min(100, (withdrawn / totalReimb) * 100) : 0;
-  const canAddWithdraw = isAdmin && totalReimb > 0 && withdrawn < totalReimb;
+  const canWithdraw = isAdmin && totalReimb > 0 && reste > 0.001;
 
   const withdrawCard = totalReimb <= 0 ? "" : `
       <div class="card" style="border-color:var(--week)">
-        <div class="card-head" data-action="toggle-card" data-key="${withdrawKey}">
-          <div>
-            <div class="card-title" style="color:var(--week)">Retraits sur remboursements</div>
-            <span class="small-label">Suivi personnel (hors trésorerie)</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px">
+        <div class="card-head course-period-card-head">
+          <div class="course-period-top">
+            <div class="course-period-left">
+              <div class="card-title" style="color:var(--week)">Retraits</div>
+            </div>
             <div class="card-preview">
-              Remboursé : ${money(totalReimb)} DH<br>
-              <span class="small-label">Retiré : ${money(withdrawn)} DH</span>
-            </div>
-            <span class="chevron">${withdrawOpen ? "▲" : "▼"}</span>
-          </div>
-        </div>
-        <div class="card-body ${withdrawOpen ? "open" : ""}">
-          <div class="progress-row">
-            <div class="progress-track">
-              <div class="progress-fill" style="width:${withdrawPct}%;background:var(--week)"></div>
+              <span class="small-label">Retiré : ${money(withdrawn)} DH</span><br>
+              <span class="small-label success">Reste : ${money(reste)} DH</span>
             </div>
           </div>
-          <div class="small-label success" style="margin-top:6px">Reste : ${money(Math.max(0, totalReimb - withdrawn))} DH</div>
-          ${canAddWithdraw ? `
-            <form class="inline-form" style="margin-top:12px" data-form="add-reimb-withdrawal">
-              <input class="field" name="amount" type="number" min="0.01" step="0.01" placeholder="Montant" required />
-              <button type="submit" class="btn-small" style="background:var(--week)">Ajouter</button>
-            </form>` : (isAdmin && withdrawn >= totalReimb ? `<div class="small-label" style="margin-top:8px">Plafond atteint.</div>` : "")}
+          <div class="progress-edit-row course-period-progress">
+            <div class="progress-edit-track">
+              <div class="progress-row" style="margin-top:0">
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${withdrawPct}%;background:var(--week)"></div>
+                </div>
+              </div>
+            </div>
+            ${isAdmin ? `<div class="item-actions">
+              <button type="button" class="icon-btn" data-action="open-reimb-withdraw" title="Enregistrer un retrait" ${canWithdraw ? "" : "disabled"}>−</button>
+            </div>` : ""}
+          </div>
         </div>
       </div>`;
 
@@ -201,50 +179,47 @@ function renderSyntheseTab() {
 
       <div class="card">
         <div class="card-head" data-action="toggle-card" data-key="alerts">
-          <div class="card-title">Alertes (+30 jours sans remboursement)</div>
-          <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${alerts.length} alerte${alerts.length > 1 ? "s" : ""}</div>
-            <span class="chevron">${ui.expanded.has("alerts") ? "▲" : "▼"}</span>
-          </div>
+          <div class="card-title">Alerte +30j</div>
+          <span class="chevron">${ui.expanded.has("alerts") ? "▲" : "▼"}</span>
         </div>
         <div class="card-body ${ui.expanded.has("alerts") ? "open" : ""}">${alertCard}</div>
       </div>
     </div>`;
 }
 
-function renderBeneficiaryRow(b) {
-  const count = beneficiaryDossierCount(b.id);
+function renderMembreRow(m) {
+  const count = nombreDossiersMembre(m.id);
   return `
     <li class="list-item">
       <div>
-        <div class="list-item-name">${esc(beneficiaryName(b))}</div>
-        <div class="small-label">${formatDateFull(parseISODate(b.birth_date))} · ${genderLabel(b.gender)} · ${count} dossier${count > 1 ? "s" : ""}</div>
+        <div class="list-item-name">${esc(nomMembre(m))}</div>
+        <div class="small-label">${formatDateFull(parseISODate(m.date_naissance))} · ${libelleGenre(m.genre)} · ${count} dossier${count > 1 ? "s" : ""}</div>
       </div>
       <div class="list-item-right">
-        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-beneficiary" data-beneficiary-id="${b.id}" title="Modifier">✏️</button>` : ""}
+        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-membre" data-membre-id="${m.id}" title="Modifier">✏️</button>` : ""}
       </div>
     </li>`;
 }
 
-function renderDoctorRow(d) {
+function renderMedecinRow(med) {
   return `
     <li class="list-item">
       <div>
-        <div class="list-item-name">${esc(d.name)}</div>
-        <div class="small-label">${facilityLabel(d.facility_type)} · ${esc(d.specialty)} · ${esc(d.phone)}</div>
+        <div class="list-item-name">${esc(med.nom)}</div>
+        <div class="small-label">${libelleTypeLieu(med.type_lieu)} · ${esc(med.specialite)} · ${esc(med.telephone)}</div>
       </div>
       <div class="list-item-right">
-        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-doctor" data-doctor-id="${d.id}" title="Modifier">✏️</button>` : ""}
+        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-medecin" data-medecin-id="${med.id}" title="Modifier">✏️</button>` : ""}
       </div>
     </li>`;
 }
 
-function renderCareCategoryRow(c) {
+function renderCategorieSoinRow(c) {
   return `
     <li class="list-item">
-      <div class="list-item-name">${esc(c.name)}</div>
+      <div class="list-item-name">${esc(c.nom)}</div>
       <div class="list-item-right">
-        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-care-category" data-category-id="${c.id}" title="Modifier">✏️</button>` : ""}
+        ${isAdmin ? `<button class="icon-btn edit" data-action="open-edit-categorie-soin" data-categorie-id="${c.id}" title="Modifier">✏️</button>` : ""}
       </div>
     </li>`;
 }
@@ -255,35 +230,35 @@ function renderReferentielTab() {
   const catOpen = ui.expanded.has("ref:care-cats");
 
   const addBenForm = `
-    <form class="form-col" data-form="add-beneficiary">
-      <input class="field" name="first_name" placeholder="Prénom" required />
-      <input class="field" name="last_name" placeholder="Nom" required />
-      ${renderDateField("birth_date")}
+    <form class="form-col" data-form="add-membre">
+      <input class="field" name="prenom" placeholder="Prénom" required />
+      <input class="field" name="nom" placeholder="Nom" required />
+      ${renderDateField("date_naissance")}
       <div class="segment-row">
-        <button type="button" class="segment active-week" data-action="pick-gender" data-value="M">Homme</button>
-        <button type="button" class="segment" data-action="pick-gender" data-value="F">Femme</button>
+        <button type="button" class="segment active-week" data-action="pick-genre" data-value="M">Homme</button>
+        <button type="button" class="segment" data-action="pick-genre" data-value="F">Femme</button>
       </div>
-      <input type="hidden" name="gender" value="M" />
+      <input type="hidden" name="genre" value="M" />
       <button type="submit" class="btn-primary">Ajouter le membre</button>
     </form>`;
 
   const addDocForm = `
-    <form class="form-col" data-form="add-doctor">
-      <input class="field" name="name" placeholder="Nom du médecin" required />
+    <form class="form-col" data-form="add-medecin">
+      <input class="field" name="nom" placeholder="Nom du médecin" required />
       <div class="segment-row">
-        <button type="button" class="segment active-week" data-action="pick-facility" data-value="cabinet">Cabinet</button>
-        <button type="button" class="segment" data-action="pick-facility" data-value="clinique">Clinique</button>
-        <button type="button" class="segment" data-action="pick-facility" data-value="hopital">Hôpital</button>
+        <button type="button" class="segment active-week" data-action="pick-type-lieu" data-value="cabinet">Cabinet</button>
+        <button type="button" class="segment" data-action="pick-type-lieu" data-value="clinique">Clinique</button>
+        <button type="button" class="segment" data-action="pick-type-lieu" data-value="hopital">Hôpital</button>
       </div>
-      <input type="hidden" name="facility_type" value="cabinet" />
-      <input class="field" name="phone" placeholder="Numéro de téléphone" />
-      <input class="field" name="specialty" placeholder="Nature" required />
+      <input type="hidden" name="type_lieu" value="cabinet" />
+      <input class="field" name="telephone" placeholder="Numéro de téléphone" />
+      <input class="field" name="specialite" placeholder="Nature" required />
       <button type="submit" class="btn-primary">Ajouter le médecin</button>
     </form>`;
 
   const addCatForm = `
-    <form class="inline-form" data-form="add-care-category">
-      <input class="field" name="name" placeholder="Nom de la catégorie" required />
+    <form class="inline-form" data-form="add-categorie-soin">
+      <input class="field" name="nom" placeholder="Nom de la catégorie" required />
       <button type="submit" class="btn-small" style="background:var(--ink)">Ajouter</button>
     </form>`;
 
@@ -294,12 +269,12 @@ function renderReferentielTab() {
         <div class="card-head" data-action="toggle-card" data-key="ref:famille">
           <div class="card-title" style="color:var(--week)">Famille</div>
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${state.beneficiaries.length} membre${state.beneficiaries.length > 1 ? "s" : ""}</div>
+            <div class="card-preview">${state.membres.length} membre${state.membres.length > 1 ? "s" : ""}</div>
             <span class="chevron">${famOpen ? "▲" : "▼"}</span>
           </div>
         </div>
         <div class="card-body ${famOpen ? "open" : ""}">
-          ${state.beneficiaries.length === 0 ? `<div class="small-label">Aucun membre.</div>` : `<ul class="list">${state.beneficiaries.map(renderBeneficiaryRow).join("")}</ul>`}
+          ${state.membres.length === 0 ? `<div class="small-label">Aucun membre.</div>` : `<ul class="list">${state.membres.map(renderMembreRow).join("")}</ul>`}
         </div>
       </div>
 
@@ -308,12 +283,12 @@ function renderReferentielTab() {
         <div class="card-head" data-action="toggle-card" data-key="ref:doctors">
           <div class="card-title" style="color:var(--month)">Médecins</div>
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${state.doctors.length} médecin${state.doctors.length > 1 ? "s" : ""}</div>
+            <div class="card-preview">${state.medecins.length} médecin${state.medecins.length > 1 ? "s" : ""}</div>
             <span class="chevron">${docOpen ? "▲" : "▼"}</span>
           </div>
         </div>
         <div class="card-body ${docOpen ? "open" : ""}">
-          ${state.doctors.length === 0 ? `<div class="small-label">Aucun médecin.</div>` : `<ul class="list">${state.doctors.map(renderDoctorRow).join("")}</ul>`}
+          ${state.medecins.length === 0 ? `<div class="small-label">Aucun médecin.</div>` : `<ul class="list">${state.medecins.map(renderMedecinRow).join("")}</ul>`}
         </div>
       </div>
 
@@ -322,12 +297,12 @@ function renderReferentielTab() {
         <div class="card-head" data-action="toggle-card" data-key="ref:care-cats">
           <div class="card-title">Catégories de soins</div>
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${state.careCategories.length} catégorie${state.careCategories.length > 1 ? "s" : ""}</div>
+            <div class="card-preview">${state.categoriesSoin.length} catégorie${state.categoriesSoin.length > 1 ? "s" : ""}</div>
             <span class="chevron">${catOpen ? "▲" : "▼"}</span>
           </div>
         </div>
         <div class="card-body ${catOpen ? "open" : ""}">
-          ${state.careCategories.length === 0 ? `<div class="small-label">Aucune catégorie.</div>` : `<ul class="list">${state.careCategories.map(renderCareCategoryRow).join("")}</ul>`}
+          ${state.categoriesSoin.length === 0 ? `<div class="small-label">Aucune catégorie.</div>` : `<ul class="list">${state.categoriesSoin.map(renderCategorieSoinRow).join("")}</ul>`}
         </div>
       </div>
     </div>`;
@@ -341,11 +316,11 @@ function statusBadgeClass(status) {
 }
 
 function renderCnssDepositRow(d, editable) {
-  if (d.cnss_deposit_date) {
-    if (editable && !d.dossier_number) {
+  if (d.date_depot_cnss) {
+    if (editable && !d.numero_dossier) {
       return `
         <form class="inline-form dossier-date-row" data-form="assign-dossier-number" data-dossier-id="${d.id}" style="margin-bottom:8px">
-          <input class="field" name="dossier_number" placeholder="N° dossier CNSS" required />
+          <input class="field" name="numero_dossier" placeholder="N° dossier CNSS" required />
           <button type="submit" class="btn-small" style="background:var(--month);white-space:nowrap">Définir N°</button>
         </form>`;
     }
@@ -353,17 +328,17 @@ function renderCnssDepositRow(d, editable) {
   }
   if (!editable) return "";
   return `
-    <form class="inline-form dossier-date-row" data-form="save-cnss-deposit-date" data-dossier-id="${d.id}" style="margin-bottom:8px">
-      ${renderDateField("cnss_deposit_date", { required: true, placeholder: "Date dépôt CNSS" })}
+    <form class="inline-form dossier-date-row" data-form="save-date-depot-cnss" data-dossier-id="${d.id}" style="margin-bottom:8px">
+      ${renderDateField("date_depot_cnss", { required: true, placeholder: "Date dépôt CNSS" })}
       <button type="submit" class="btn-check" style="background:var(--month)" title="Enregistrer">✓</button>
     </form>`;
 }
 
 function renderAssuranceDepositRow(d, editable) {
-  if (d.assurance_sent_date || !editable) return "";
+  if (d.date_depot_assurance || !editable) return "";
   return `
-    <form class="inline-form dossier-date-row" data-form="save-assurance-sent-date" data-dossier-id="${d.id}" style="margin-bottom:12px">
-      ${renderDateField("assurance_sent_date", { required: true, placeholder: "Date dépôt assurance" })}
+    <form class="inline-form dossier-date-row" data-form="save-date-depot-assurance" data-dossier-id="${d.id}" style="margin-bottom:12px">
+      ${renderDateField("date_depot_assurance", { required: true, placeholder: "Date dépôt assurance" })}
       <button type="submit" class="btn-check" style="background:var(--week)" title="Enregistrer">✓</button>
     </form>`;
 }
@@ -372,9 +347,9 @@ function renderReimbBlock(d, block, editable) {
   const isCnss = block === "cnss";
   const color = isCnss ? "var(--month)" : "var(--week)";
   const label = isCnss ? "CNSS" : "Assurance";
-  const received = isCnss ? d.cnss_received : d.assurance_received;
-  const depositDate = isCnss ? d.cnss_deposit_date : d.assurance_sent_date;
-  const receivedDate = isCnss ? d.cnss_received_date : d.assurance_received_date;
+  const received = isCnss ? d.cnss_recu : d.assurance_recu;
+  const depositDate = isCnss ? d.date_depot_cnss : d.date_depot_assurance;
+  const receivedDate = isCnss ? d.date_cnss_recu : d.date_assurance_recu;
   const delayDays = received != null ? reimbursementDelayDays(depositDate, receivedDate) : null;
   const delayBadge = delayDays != null
     ? `<span class="badge badge-current reimb-delay-badge" title="Jours entre dépôt et saisie du remboursement">${delayDays}</span>`
@@ -387,7 +362,7 @@ function renderReimbBlock(d, block, editable) {
       </div>
       ${blockEditable ? `
         <form class="form-col" data-form="update-reimb" data-dossier-id="${d.id}" data-block="${block}">
-          <input class="field" name="amount" type="number" min="0" step="0.01" placeholder="Montant" required />
+          <input class="field" name="montant" type="number" min="0" step="0.01" placeholder="Montant" required />
           <button type="submit" class="btn-small" style="background:${color}">Enregistrer</button>
         </form>` : `
         <div class="small-label">Montant : ${received != null ? money(received) + " DH" : "—"}</div>`}
@@ -397,40 +372,40 @@ function renderReimbBlock(d, block, editable) {
 function renderDossierCard(d) {
   const key = "dossier:" + d.id;
   const open = ui.expanded.has(key);
-  const ben = state.beneficiaries.find(b => b.id === d.beneficiary_id);
+  const ben = state.membres.find(b => b.id === d.membre_id);
   const spent = dossierSpentTotal(d.id);
   const remainder = dossierRemainder(d);
   const editable = isDossierEditable(d);
   const remCls = remainder > 0 ? "danger" : "success";
-  const doctor = state.doctors.find(doc => doc.id === d.doctor_id);
+  const doctor = state.medecins.find(doc => doc.id === d.medecin_id);
   const activeCats = getActiveCategoriesForDossier(d.id);
 
   const cnssRowHtml = renderCnssDepositRow(d, editable);
   const assuranceRowHtml = renderAssuranceDepositRow(d, editable);
 
-  const reimbHtml = (d.cnss_deposit_date || d.assurance_sent_date) ? `
+  const reimbHtml = (d.date_depot_cnss || d.date_depot_assurance) ? `
     <div class="reimb-grid">
-      ${d.cnss_deposit_date ? renderReimbBlock(d, "cnss", editable) : ""}
-      ${d.assurance_sent_date ? renderReimbBlock(d, "assurance", editable) : ""}
+      ${d.date_depot_cnss ? renderReimbBlock(d, "cnss", editable) : ""}
+      ${d.date_depot_assurance ? renderReimbBlock(d, "assurance", editable) : ""}
     </div>` : "";
 
-  const categoriesHtml = state.careCategories.length === 0
+  const categoriesHtml = state.categoriesSoin.length === 0
     ? `<div class="small-label">Créez des catégories de soins dans Référentiel.</div>`
     : activeCats.length === 0
       ? `<div class="small-label">Sélectionne une catégorie ci-dessus.</div>`
       : `<ul class="list">${activeCats.map(cat => renderDossierCategoryRow(d, cat)).join("")}</ul>`;
 
-  const cancelBtn = editable && d.cnss_received == null && d.dossier_number ? `
+  const cancelBtn = editable && d.cnss_recu == null && d.numero_dossier ? `
     <button type="button" class="btn-danger" style="width:100%;margin-top:16px" data-action="cancel-dossier" data-dossier-id="${d.id}">Dossier annulé</button>` : "";
 
   return `
     <div class="card ${isDossierLocked(d) ? "disabled" : ""}" style="border-color:var(--month)">
       <div class="card-head" data-action="toggle-card" data-key="${key}">
         <div>
-          <div class="card-title" style="color:var(--month)">N° ${esc(d.dossier_number || "—")}</div>
-          <div class="card-range">Dépôt CNSS ${d.cnss_deposit_date ? formatDateFull(parseISODate(d.cnss_deposit_date)) : "—"}</div>
-          <div class="card-range">${ben ? esc(beneficiaryName(ben)) : "—"}</div>
-          <span class="badge ${statusBadgeClass(d.status)}">${STATUS_LABELS[d.status] || d.status}</span>
+          <div class="card-title" style="color:var(--month)">N° ${esc(d.numero_dossier || "—")}</div>
+          <div class="card-range">Dépôt CNSS ${d.date_depot_cnss ? formatDateFull(parseISODate(d.date_depot_cnss)) : "—"}</div>
+          <div class="card-range">${ben ? esc(nomMembre(ben)) : "—"}</div>
+          <span class="badge ${statusBadgeClass(d.statut)}">${STATUS_LABELS[d.statut] || d.statut}</span>
         </div>
         <div style="display:flex;align-items:center;gap:10px">
           <div class="card-preview">${money(spent)} DH<br><span class="small-label ${remCls}">Charge finale : ${money(remainder)} DH</span></div>
@@ -439,9 +414,9 @@ function renderDossierCard(d) {
       </div>
       <div class="card-body ${open ? "open" : ""}">
         <div style="margin-bottom:10px">
-          <div class="small-label"><strong>Médecin :</strong> ${doctor ? esc(doctor.name) : "—"}</div>
-          <div class="small-label"><strong>Consultation :</strong> ${formatDateFull(parseISODate(d.consultation_date))}</div>
-          ${d.assurance_sent_date ? `<div class="small-label" style="color:var(--week)"><strong>Dépôt assurance :</strong> ${formatDateFull(parseISODate(d.assurance_sent_date))}</div>` : ""}
+          <div class="small-label"><strong>Médecin :</strong> ${doctor ? esc(doctor.nom) : "—"}</div>
+          <div class="small-label"><strong>Consultation :</strong> ${formatDateFull(parseISODate(d.date_consultation))}</div>
+          ${d.date_depot_assurance ? `<div class="small-label" style="color:var(--week)"><strong>Dépôt assurance :</strong> ${formatDateFull(parseISODate(d.date_depot_assurance))}</div>` : ""}
         </div>
         ${cnssRowHtml}
         ${assuranceRowHtml}
@@ -471,77 +446,77 @@ function renderDossiersTab() {
 function renderModal() {
   const m = ui.modal;
   if (m.type === "init-dossier") {
-    const benOpts = state.beneficiaries.map(b =>
-      `<option value="${b.id}">${esc(beneficiaryName(b))}</option>`).join("");
-    const docOpts = state.doctors.map(d =>
-      `<option value="${d.id}">${esc(d.name)} — ${facilityLabel(d.facility_type)}</option>`).join("");
+    const benOpts = state.membres.map(b =>
+      `<option value="${b.id}">${esc(nomMembre(b))}</option>`).join("");
+    const docOpts = state.medecins.map(med =>
+      `<option value="${med.id}">${esc(med.nom)} — ${libelleTypeLieu(med.type_lieu)}</option>`).join("");
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Initier un dossier<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
           <form class="form-col" data-form="init-dossier">
-            <select class="field" name="beneficiary_id" required>${renderSelectPlaceholder(benOpts, "Choisir un bénéficiaire…")}</select>
-            <select class="field" name="doctor_id" required>${renderSelectPlaceholder(docOpts, "Choisir un médecin…")}</select>
-            ${renderDateField("consultation_date", { required: true })}
+            <select class="field" name="membre_id" required>${renderSelectPlaceholder(benOpts, "Choisir un bénéficiaire…")}</select>
+            <select class="field" name="medecin_id" required>${renderSelectPlaceholder(docOpts, "Choisir un médecin…")}</select>
+            ${renderDateField("date_consultation", { required: true })}
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
       </div>`;
   }
 
-  if (m.type === "edit-beneficiary") {
-    const b = state.beneficiaries.find(x => x.id === m.beneficiaryId);
+  if (m.type === "edit-membre") {
+    const b = state.membres.find(x => x.id === m.membreId);
     if (!b) return "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier membre<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
-          <form class="form-col" data-form="edit-beneficiary" data-beneficiary-id="${b.id}">
-            <input class="field" name="first_name" value="${esc(b.first_name)}" required />
-            <input class="field" name="last_name" value="${esc(b.last_name)}" required />
-            ${renderDateField("birth_date", { value: b.birth_date })}
+          <form class="form-col" data-form="edit-membre" data-membre-id="${b.id}">
+            <input class="field" name="prenom" value="${esc(b.prenom)}" required />
+            <input class="field" name="nom" value="${esc(b.nom)}" required />
+            ${renderDateField("date_naissance", { value: b.date_naissance })}
             <div class="segment-row">
-              <button type="button" class="segment ${b.gender === "M" ? "active-week" : ""}" data-action="pick-gender" data-value="M">Homme</button>
-              <button type="button" class="segment ${b.gender === "F" ? "active-week" : ""}" data-action="pick-gender" data-value="F">Femme</button>
+              <button type="button" class="segment ${b.genre === "M" ? "active-week" : ""}" data-action="pick-genre" data-value="M">Homme</button>
+              <button type="button" class="segment ${b.genre === "F" ? "active-week" : ""}" data-action="pick-genre" data-value="F">Femme</button>
             </div>
-            <input type="hidden" name="gender" value="${b.gender}" />
+            <input type="hidden" name="genre" value="${b.genre}" />
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
       </div>`;
   }
 
-  if (m.type === "edit-doctor") {
-    const d = state.doctors.find(x => x.id === m.doctorId);
-    if (!d) return "";
+  if (m.type === "edit-medecin") {
+    const med = state.medecins.find(x => x.id === m.medecinId);
+    if (!med) return "";
     const types = ["cabinet", "clinique", "hopital"];
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier médecin<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
-          <form class="form-col" data-form="edit-doctor" data-doctor-id="${d.id}">
-            <input class="field" name="name" value="${esc(d.name)}" required />
+          <form class="form-col" data-form="edit-medecin" data-medecin-id="${med.id}">
+            <input class="field" name="nom" value="${esc(med.nom)}" required />
             <div class="segment-row">
-              ${types.map(t => `<button type="button" class="segment ${d.facility_type === t ? "active-week" : ""}" data-action="pick-facility" data-value="${t}">${facilityLabel(t)}</button>`).join("")}
+              ${types.map(t => `<button type="button" class="segment ${med.type_lieu === t ? "active-week" : ""}" data-action="pick-type-lieu" data-value="${t}">${libelleTypeLieu(t)}</button>`).join("")}
             </div>
-            <input type="hidden" name="facility_type" value="${d.facility_type}" />
-            <input class="field" name="phone" value="${esc(d.phone || "")}" />
-            <input class="field" name="specialty" value="${esc(d.specialty || "")}" required />
+            <input type="hidden" name="type_lieu" value="${med.type_lieu}" />
+            <input class="field" name="telephone" value="${esc(med.telephone || "")}" />
+            <input class="field" name="specialite" value="${esc(med.specialite || "")}" required />
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
       </div>`;
   }
 
-  if (m.type === "edit-care-category") {
-    const c = state.careCategories.find(x => x.id === m.categoryId);
+  if (m.type === "edit-categorie-soin") {
+    const c = state.categoriesSoin.find(x => x.id === m.categorieId);
     if (!c) return "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier catégorie<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
-          <form class="form-col" data-form="edit-care-category" data-category-id="${c.id}">
-            <input class="field" name="name" value="${esc(c.name)}" required />
+          <form class="form-col" data-form="edit-categorie-soin" data-categorie-id="${c.id}">
+            <input class="field" name="nom" value="${esc(c.nom)}" required />
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
@@ -553,11 +528,10 @@ function renderModal() {
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Ajouter une action<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
-          <form class="form-col" data-form="add-action" data-dossier-id="${m.dossierId}" data-category-id="${m.categoryId}">
-            <input class="field" name="price" type="number" min="0" step="0.01" placeholder="Prix en DH" required />
-            <input class="field" name="place" placeholder="Lieu" required />
-            ${renderDateField("action_date")}
-            ${renderPaymentMethodPicker("banque")}
+          <form class="form-col" data-form="add-action" data-dossier-id="${m.dossierId}" data-categorie-id="${m.categorieId}">
+            <input class="field" name="montant" type="number" min="0" step="0.01" placeholder="Prix" required />
+            <input class="field" name="lieu" placeholder="Lieu" required />
+            ${renderDateField("date_soin")}
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
@@ -565,8 +539,8 @@ function renderModal() {
   }
 
   if (m.type === "action-details") {
-    const actions = actionsForCategory(m.dossierId, m.categoryId);
-    const cat = state.careCategories.find(c => c.id === m.categoryId);
+    const actions = actionsForCategory(m.dossierId, m.categorieId);
+    const cat = state.categoriesSoin.find(c => c.id === m.categorieId);
     const d = state.dossiers.find(x => x.id === m.dossierId);
     const editable = d && canEditCareActions(d);
     const rows = actions.length === 0
@@ -574,11 +548,10 @@ function renderModal() {
       : actions.map(a => `
         <div class="purchase-detail-row">
           <div>
-            <div style="font-weight:600">${money(a.amount)} DH</div>
-            <div class="small-label">${esc(a.place)} · ${formatDateFull(parseISODate(a.action_date))}</div>
+            <div style="font-weight:600">${money(a.montant)} DH</div>
+            <div class="small-label">${esc(a.lieu)} · ${formatDateFull(parseISODate(a.date_soin))}</div>
           </div>
           <div class="purchase-detail-trailing">
-            ${renderPaymentMethodBadge(a.payment_method)}
             ${editable ? `<div class="purchase-detail-actions">
             <button type="button" class="icon-btn edit" data-action="open-edit-action" data-id="${a.id}" title="Modifier">✏️</button>
             <button type="button" class="btn-delete" data-action="open-delete-action" data-id="${a.id}" title="Supprimer">🗑️</button>
@@ -588,24 +561,23 @@ function renderModal() {
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
-          <div class="sheet-title">${cat ? esc(cat.name) : "Détails"}<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+          <div class="sheet-title">${cat ? esc(cat.nom) : "Détails"}<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
           ${rows}
         </div>
       </div>`;
   }
 
   if (m.type === "edit-action") {
-    const a = state.careActions.find(x => x.id === m.actionId);
+    const a = state.soins.find(x => x.id === m.actionId);
     if (!a) return "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier action<button type="button" class="close-btn" data-action="close-modal">✕</button></div>
           <form class="form-col" data-form="edit-action" data-id="${a.id}">
-            <input class="field" name="price" type="number" min="0" step="0.01" value="${a.amount}" required />
-            <input class="field" name="place" value="${esc(a.place)}" required />
-            ${renderDateField("action_date", { value: a.action_date })}
-            ${renderPaymentMethodPicker(a.payment_method || "banque")}
+            <input class="field" name="montant" type="number" min="0" step="0.01" value="${a.montant}" required />
+            <input class="field" name="lieu" value="${esc(a.lieu)}" required />
+            ${renderDateField("date_soin", { value: a.date_soin })}
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
@@ -613,8 +585,8 @@ function renderModal() {
   }
 
   if (m.type === "confirm-delete-action") {
-    const a = state.careActions.find(x => x.id === m.actionId);
-    const label = a ? `${money(a.amount)} DH — ${a.place}` : "";
+    const a = state.soins.find(x => x.id === m.actionId);
+    const label = a ? `${money(a.montant)} DH — ${a.lieu}` : "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
@@ -624,6 +596,19 @@ function renderModal() {
             <button type="button" class="btn-danger" data-action="confirm-delete-action" data-id="${m.actionId}">Supprimer</button>
             <button type="button" class="btn-secondary" data-action="close-modal">Annuler</button>
           </div>
+        </div>
+      </div>`;
+  }
+
+  if (m.type === "reimb-withdraw") {
+    return `
+      <div class="overlay" data-overlay-close="modal">
+        <div class="sheet">
+          <div class="sheet-title">Retrait <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+          <form class="form-col" data-form="add-reimb-withdrawal">
+            <input class="field" name="montant" type="number" min="0.01" step="0.01" placeholder="Montant" required autofocus />
+            <button type="submit" class="btn-primary">Enregistrer</button>
+          </form>
         </div>
       </div>`;
   }
