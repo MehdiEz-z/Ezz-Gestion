@@ -3,6 +3,7 @@ import {
   monthSpentTotal, weekSpentTotal, courseTotalsSnapshot,
   isPeriodClosed, monthBudget, weekBudget,
   canAddPeriodConsumption, visibleWeekSegments,
+  getProduitsFiltered, getProduit,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
@@ -252,7 +253,68 @@ function renderCourseTab(monthKey) {
   const weekCards = visibleWeekSegments(monthKey)
     .map(seg => renderWeekCard(seg, monthKey, isActiveMonth))
     .join("");
-  return `<div class="stack">${renderCourseSummaryCard(monthKey)}${renderMonthCard(monthKey)}${weekCards}</div>`;
+  return `<div class="stack">${renderCourseSummaryCard(monthKey)}${renderMonthCard(monthKey)}${weekCards}${renderProduitPrixCard()}</div>`;
+}
+
+function formatProduitPrix(p) {
+  const min = Number(p.prix_min);
+  const max = Number(p.prix_max);
+  if (min === max) return `${money(min)} DH`;
+  return `${money(min)} – ${money(max)} DH`;
+}
+
+function renderProduitPrixCard() {
+  const list = getProduitsFiltered();
+  const addKey = "course-produit-add";
+  const addOpen = ui.expanded.has(addKey);
+  const addBlock = isAdmin ? `
+    <div class="card card-add" style="margin-top:12px">
+      <div class="card-head" data-action="toggle-card" data-key="${addKey}">
+        <div class="card-title">Ajouter un produit</div>
+        <span class="chevron">${addOpen ? "▲" : "▼"}</span>
+      </div>
+      <div class="card-body ${addOpen ? "open" : ""}">
+        <form class="form-col" data-form="add-produit-prix">
+          <input class="field" name="nom" placeholder="Nom du produit" dir="auto" required />
+          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Prix (DH)" required />
+          <button type="submit" class="btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    </div>` : "";
+
+  const rows = list.length === 0
+    ? `<div class="small-label">Aucun produit${ui.produitSearch.trim() ? " pour cette recherche" : ""}.</div>`
+    : `<ul class="list">${list.map(p => `
+      <li class="item-row">
+        <div class="item-name" dir="auto">${esc(p.nom)}</div>
+        <div class="item-amount">${formatProduitPrix(p)}</div>
+        ${isAdmin ? `
+        <div class="item-actions">
+          <button type="button" class="icon-btn edit" data-action="open-edit-produit-prix" data-produit-id="${p.id}" title="Mettre à jour le prix">✏️</button>
+        </div>` : ""}
+      </li>`).join("")}</ul>`;
+
+  return `
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">Référence prix</div>
+        <div class="card-preview small-label">Hors filtre mois</div>
+      </div>
+      <div class="card-body open">
+        <input
+          class="field"
+          type="search"
+          data-input="produit-search"
+          placeholder="Rechercher (début du nom, arabe ou français)…"
+          dir="auto"
+          lang="ar"
+          value="${esc(ui.produitSearch)}"
+          autocomplete="off"
+        />
+        ${rows}
+        ${addBlock}
+      </div>
+    </div>`;
 }
 
 function renderMonthPanel() {
@@ -285,7 +347,24 @@ function renderModal() {
   if (m.type === "confirm-close") return renderConfirmCloseModal(m);
   if (m.type === "edit-budget") return renderEditBudgetModal(m);
   if (m.type === "course-amount") return renderCourseAmountModal(m);
+  if (m.type === "edit-produit-prix") return renderEditProduitPrixModal(m);
   return "";
+}
+
+function renderEditProduitPrixModal(m) {
+  const p = getProduit(m.produitId);
+  if (!p) return "";
+  return `
+    <div class="overlay" data-overlay-close="modal">
+      <div class="sheet">
+        <div class="sheet-title"><span dir="auto">${esc(p.nom)}</span> <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+        <p class="small-label" style="margin-bottom:12px">Prix actuel : ${formatProduitPrix(p)}</p>
+        <form class="form-col" data-form="edit-produit-prix" data-produit-id="${p.id}">
+          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Nouveau prix constaté (DH)" required autofocus />
+          <button type="submit" class="btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    </div>`;
 }
 
 function renderCourseAmountModal(m) {
