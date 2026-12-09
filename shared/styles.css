@@ -182,6 +182,79 @@ main { padding: 14px 16px 16px; flex: 1; }
 
 .course-period-progress .progress-edit-row { margin-top: 0; }
 
+.course-period-no-budget { margin-top: 4px; }
+.course-period-no-budget-label { flex: 1; min-width: 0; margin-top: 0; }
+
+.course-period-progress .item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.produit-prix-search-row { margin-top: 0; }
+.produit-prix-search-row .field { flex: 1; min-width: 0; }
+
+.produit-prix-row { align-items: center; gap: 8px; }
+.produit-prix-name { flex: 1; min-width: 0; }
+.produit-prix-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.produit-prix-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.treasury-hero {
+  border: none;
+  background: linear-gradient(135deg, var(--month) 0%, var(--week) 100%);
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(59, 75, 122, 0.28);
+}
+
+.treasury-hero-inner {
+  padding: 4px 2px;
+}
+
+.treasury-hero-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.9;
+  margin-bottom: 16px;
+}
+
+.treasury-hero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.treasury-hero-row:last-child {
+  margin-bottom: 0;
+}
+
+.treasury-hero-amount {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
 .badge {
   display: inline-block;
   font-size: 10px;
