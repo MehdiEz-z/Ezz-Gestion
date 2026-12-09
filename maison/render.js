@@ -53,15 +53,45 @@ export function render() {
   });
 }
 
-function renderBudgetProgress(budget, total, colorVar) {
+function renderPeriodPreview(budget, consumed) {
+  const budgetLine = budget != null ? `${money(budget)} DH` : `${money(0)} DH`;
+  let html = `${budgetLine}<br><span class="small-label">Consommé : ${money(consumed)} DH</span>`;
+  if (budget != null) {
+    html += `<br><span class="small-label success">Reste : ${money(Math.max(0, budget - consumed))} DH</span>`;
+  }
+  return html;
+}
+
+function renderBudgetProgressWithActions(budget, consumed, colorVar, type, cle, actionOpts) {
   const b = Number(budget) || 0;
-  const pct = b > 0 ? Math.min(100, (total / b) * 100) : 0;
-  const over = b > 0 && total > b;
+  const pct = b > 0 ? Math.min(100, (consumed / b) * 100) : 0;
+  const over = b > 0 && consumed > b;
   return `
-    <div class="progress-row">
-      <div class="progress-track">
-        <div class="progress-fill" style="width:${pct}%;background:${over ? "var(--danger)" : colorVar}"></div>
+    <div class="progress-edit-row course-period-progress">
+      <div class="progress-edit-track">
+        <div class="progress-row" style="margin-top:0">
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${pct}%;background:${over ? "var(--danger)" : colorVar}"></div>
+          </div>
+        </div>
       </div>
+      ${renderPeriodActions(type, cle, actionOpts)}
+    </div>`;
+}
+
+function renderNoBudgetFooter(type, cle, showEdit) {
+  if (!showEdit) return "";
+  return `
+    <div class="progress-edit-row course-period-progress course-period-no-budget">
+      <span class="small-label course-period-no-budget-label">Budget non défini</span>
+      ${renderPeriodActions(type, cle, {
+    budget: null,
+    consumed: 0,
+    showEdit,
+    showClose: false,
+    canAdd: false,
+    canSubtract: false,
+  })}
     </div>`;
 }
 
@@ -131,9 +161,11 @@ function renderMonthCard(monthKey) {
     budget != null && consumed > Number(budget) ? `<span class="badge badge-danger">Dépassé</span>` : "",
   ].filter(Boolean).join(" ");
 
+  const actionOpts = { budget, consumed, showEdit, showClose: canClose, canAdd, canSubtract };
+
   if (closed) {
     return `
-      <div class="card" style="border-color:var(--month)">
+      <div class="card disabled" style="border-color:var(--month)">
         <div class="card-head course-period-card-head">
           <div class="course-period-top">
             <div class="course-period-left">
@@ -141,14 +173,15 @@ function renderMonthCard(monthKey) {
               <div class="card-range">${monthLabel(monthKey)}</div>
               <div class="course-period-badges">${badges}</div>
             </div>
-            <div class="card-preview">
-              ${budget != null ? `${money(budget)} DH` : `${money(0)} DH`}<br>
-              <span class="small-label">Consommé : ${money(consumed)} DH</span>
-            </div>
+            <div class="card-preview">${renderPeriodPreview(budget, consumed)}</div>
           </div>
         </div>
       </div>`;
   }
+
+  const footer = budget != null
+    ? renderBudgetProgressWithActions(budget, consumed, "var(--month)", "month", monthKey, actionOpts)
+    : (isActiveMonth ? renderNoBudgetFooter("month", monthKey, showEdit) : "");
 
   return `
     <div class="card" style="border-color:var(--month)">
@@ -159,18 +192,9 @@ function renderMonthCard(monthKey) {
             <div class="card-range">${monthLabel(monthKey)}</div>
             <div class="course-period-badges">${badges}</div>
           </div>
-          <div class="card-preview">
-            ${budget != null ? `${money(budget)} DH` : `${money(0)} DH`}<br>
-            <span class="small-label">Consommé : ${money(consumed)} DH</span>
-          </div>
+          <div class="card-preview">${renderPeriodPreview(budget, consumed)}</div>
         </div>
-        ${budget != null ? `<div class="course-period-progress">${renderBudgetProgress(budget, consumed, "var(--month)")}</div>` : ""}
-      </div>
-      <div class="card-body open">
-        <li class="item-row" style="list-style:none">
-          <div class="item-name">${budget == null ? "Budget non défini" : `Reste : ${money(Math.max(0, budget - consumed))} DH`}</div>
-          ${renderPeriodActions("month", monthKey, { budget, consumed, showEdit, showClose: canClose, canAdd, canSubtract })}
-        </li>
+        ${footer}
       </div>
     </div>`;
 }
@@ -179,22 +203,31 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
   const isoWs = seg.periodKey;
   const n = seg.number;
   const status = weekSegmentStatus(seg, monthKey, isActiveMonth);
-  const closed = isPeriodClosed("hebdo", isoWs);
+  const closedDb = isPeriodClosed("hebdo", isoWs);
   const budget = weekBudget(isoWs);
   const consumed = weekSpentTotal(isoWs);
+  const implicitClosed = status === "past" && budget == null;
+  const closed = closedDb || implicitClosed;
 
   if (status === "future") return "";
 
   const canClose = !closed && budget != null && isPeriodEndReached(seg.end);
   const showEdit = !closed && !canClose && status === "current" && isAdmin;
-  const showEditNoBudget = !closed && budget == null && status === "current" && isAdmin;
   const canAdd = !closed && budget != null && canAddPeriodConsumption("hebdo", isoWs);
   const canSubtract = !closed && consumed > 0.001;
+  const actionOpts = {
+    budget,
+    consumed,
+    showEdit,
+    showClose: canClose,
+    canAdd,
+    canSubtract,
+  };
 
   const badges = [
     status === "current" && !closed ? `<span class="badge badge-current">Semaine active</span>` : "",
     closed ? `<span class="badge badge-past">Clôturé</span>` : "",
-    budget != null && consumed > Number(budget) ? `<span class="badge badge-danger">Dépassé</span>` : "",
+    !closed && budget != null && consumed > Number(budget) ? `<span class="badge badge-danger">Dépassé</span>` : "",
   ].filter(Boolean).join(" ");
 
   if (closed) {
@@ -207,14 +240,15 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
               <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
               <div class="course-period-badges">${badges}</div>
             </div>
-            <div class="card-preview">
-              ${money(budget ?? 0)} DH<br>
-              <span class="small-label">Consommé : ${money(consumed)} DH</span>
-            </div>
+            <div class="card-preview">${renderPeriodPreview(budget, consumed)}</div>
           </div>
         </div>
       </div>`;
   }
+
+  const footer = budget != null
+    ? renderBudgetProgressWithActions(budget, consumed, "var(--week)", "week", isoWs, actionOpts)
+    : renderNoBudgetFooter("week", isoWs, showEdit);
 
   return `
     <div class="card" style="border-color:var(--week)">
@@ -225,25 +259,9 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
             <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
             <div class="course-period-badges">${badges}</div>
           </div>
-          <div class="card-preview">
-            ${money(budget ?? 0)} DH<br>
-            <span class="small-label">Consommé : ${money(consumed)} DH</span>
-          </div>
+          <div class="card-preview">${renderPeriodPreview(budget, consumed)}</div>
         </div>
-        ${budget != null ? `<div class="course-period-progress">${renderBudgetProgress(budget, consumed, "var(--week)")}</div>` : ""}
-      </div>
-      <div class="card-body open">
-        <li class="item-row" style="list-style:none">
-          <div class="item-name">${budget == null ? "Budget non défini" : `Reste : ${money(Math.max(0, budget - consumed))} DH`}</div>
-          ${renderPeriodActions("week", isoWs, {
-    budget,
-    consumed,
-    showEdit: showEdit || showEditNoBudget,
-    showClose: canClose,
-    canAdd,
-    canSubtract,
-  })}
-        </li>
+        ${footer}
       </div>
     </div>`;
 }
@@ -263,56 +281,51 @@ function formatProduitPrix(p) {
   return `${money(min)} – ${money(max)} DH`;
 }
 
-function renderProduitPrixCard() {
-  const list = getProduitsFiltered();
-  const addKey = "course-produit-add";
-  const addOpen = ui.expanded.has(addKey);
-  const addBlock = isAdmin ? `
-    <div class="card card-add" style="margin-top:12px">
-      <div class="card-head" data-action="toggle-card" data-key="${addKey}">
-        <div class="card-title">Ajouter un produit</div>
-        <span class="chevron">${addOpen ? "▲" : "▼"}</span>
+function renderProduitPrixRow(p) {
+  const min = money(Number(p.prix_min));
+  const max = money(Number(p.prix_max));
+  return `
+    <li class="item-row produit-prix-row">
+      <div class="item-name produit-prix-name" dir="auto">${esc(p.nom)}</div>
+      <div class="produit-prix-right">
+        <span class="produit-prix-cell" title="Prix min">${min}</span>
+        <span class="produit-prix-cell" title="Prix max">${max}</span>
+        ${isAdmin ? `<button type="button" class="icon-btn edit" data-action="open-edit-produit-prix" data-produit-id="${p.id}" title="Mettre à jour le prix">✏️</button>` : ""}
       </div>
-      <div class="card-body ${addOpen ? "open" : ""}">
-        <form class="form-col" data-form="add-produit-prix">
-          <input class="field" name="nom" placeholder="Nom du produit" dir="auto" required />
-          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Prix (DH)" required />
-          <button type="submit" class="btn-primary">Enregistrer</button>
-        </form>
-      </div>
-    </div>` : "";
+    </li>`;
+}
 
-  const rows = list.length === 0
-    ? `<div class="small-label">Aucun produit${ui.produitSearch.trim() ? " pour cette recherche" : ""}.</div>`
-    : `<ul class="list">${list.map(p => `
-      <li class="item-row">
-        <div class="item-name" dir="auto">${esc(p.nom)}</div>
-        <div class="item-amount">${formatProduitPrix(p)}</div>
-        ${isAdmin ? `
-        <div class="item-actions">
-          <button type="button" class="icon-btn edit" data-action="open-edit-produit-prix" data-produit-id="${p.id}" title="Mettre à jour le prix">✏️</button>
-        </div>` : ""}
-      </li>`).join("")}</ul>`;
+function renderProduitPrixCard() {
+  const refKey = "course-ref-prix";
+  const open = ui.expanded.has(refKey);
+  const list = getProduitsFiltered();
+  const searchBar = `
+    <div class="inline-form produit-prix-search-row">
+      <input
+        class="field"
+        type="text"
+        inputmode="search"
+        data-input="produit-search"
+        placeholder="Rechercher (début du nom)…"
+        dir="auto"
+        lang="ar"
+        value="${esc(ui.produitSearch)}"
+        autocomplete="off"
+      />
+      ${isAdmin ? `<button type="button" class="icon-btn add" data-action="open-add-produit-prix" title="Ajouter un produit">＋</button>` : ""}
+    </div>`;
 
   return `
     <div class="card">
-      <div class="card-head">
+      <div class="card-head" data-action="toggle-card" data-key="${refKey}">
         <div class="card-title">Référence prix</div>
-        <div class="card-preview small-label">Hors filtre mois</div>
+        <span class="chevron">${open ? "▲" : "▼"}</span>
       </div>
-      <div class="card-body open">
-        <input
-          class="field"
-          type="search"
-          data-input="produit-search"
-          placeholder="Rechercher (début du nom, arabe ou français)…"
-          dir="auto"
-          lang="ar"
-          value="${esc(ui.produitSearch)}"
-          autocomplete="off"
-        />
-        ${rows}
-        ${addBlock}
+      <div class="card-body ${open ? "open" : ""}">
+        ${searchBar}
+        ${list.length === 0
+    ? `<div class="small-label" style="margin-top:10px">Aucun produit${ui.produitSearch.trim() ? " pour cette recherche" : ""}.</div>`
+    : `<ul class="list produit-prix-list" style="margin-top:10px">${list.map(renderProduitPrixRow).join("")}</ul>`}
       </div>
     </div>`;
 }
@@ -348,7 +361,22 @@ function renderModal() {
   if (m.type === "edit-budget") return renderEditBudgetModal(m);
   if (m.type === "course-amount") return renderCourseAmountModal(m);
   if (m.type === "edit-produit-prix") return renderEditProduitPrixModal(m);
+  if (m.type === "add-produit-prix") return renderAddProduitPrixModal();
   return "";
+}
+
+function renderAddProduitPrixModal() {
+  return `
+    <div class="overlay" data-overlay-close="modal">
+      <div class="sheet">
+        <div class="sheet-title">Ajouter un produit <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+        <form class="form-col" data-form="add-produit-prix">
+          <input class="field" name="nom" placeholder="Nom du produit" dir="auto" required autofocus />
+          <input class="field" name="prix" type="number" min="0" step="0.01" placeholder="Prix constaté (DH)" required />
+          <button type="submit" class="btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    </div>`;
 }
 
 function renderEditProduitPrixModal(m) {
