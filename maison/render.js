@@ -2,7 +2,7 @@ import {
   ui,
   monthSpentTotal, weekSpentTotal, courseTotalsSnapshot,
   isPeriodClosed, monthBudget, weekBudget,
-  canAddPeriodConsumption,
+  canAddPeriodConsumption, visibleWeekSegments,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
@@ -182,18 +182,7 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
   const budget = weekBudget(isoWs);
   const consumed = weekSpentTotal(isoWs);
 
-  if (status === "future") {
-    return `
-      <div class="card disabled" style="border-color:var(--week)">
-        <div class="card-head course-period-card-head">
-          <div class="course-period-left">
-            <div class="card-title" style="color:var(--week)">Semaine ${n}</div>
-            <div class="card-range">${formatDateShort(seg.start)} → ${formatDateShort(seg.end)}</div>
-            <div class="course-period-badges"><span class="badge badge-future">Verrouillée</span></div>
-          </div>
-        </div>
-      </div>`;
-  }
+  if (status === "future") return "";
 
   const canClose = !closed && budget != null && isPeriodEndReached(seg.end);
   const showEdit = !closed && !canClose && status === "current" && isAdmin;
@@ -209,7 +198,7 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
 
   if (closed) {
     return `
-      <div class="card" style="border-color:var(--week)">
+      <div class="card disabled" style="border-color:var(--week)">
         <div class="card-head course-period-card-head">
           <div class="course-period-top">
             <div class="course-period-left">
@@ -260,7 +249,9 @@ function renderWeekCard(seg, monthKey, isActiveMonth) {
 
 function renderCourseTab(monthKey) {
   const isActiveMonth = monthKey === activeMonthKey();
-  const weekCards = getDisplayWeekSegments(monthKey).map(seg => renderWeekCard(seg, monthKey, isActiveMonth)).join("");
+  const weekCards = visibleWeekSegments(monthKey)
+    .map(seg => renderWeekCard(seg, monthKey, isActiveMonth))
+    .join("");
   return `<div class="stack">${renderCourseSummaryCard(monthKey)}${renderMonthCard(monthKey)}${weekCards}</div>`;
 }
 
