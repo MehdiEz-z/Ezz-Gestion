@@ -17,15 +17,39 @@ export let state = {
   budgetMois: {},
   budgetSemaine: {},
   periodes: {},
+  produits: [],
 };
 
 export const ui = {
   subTab: "course",
   viewedMonthKey: null,
   monthPanelOpen: false,
+  produitSearch: "",
   expanded: new Set(),
   modal: null,
 };
+
+/** Normalise pour recherche préfixe (latin + arabe, sans harakat). */
+export function normalizeProduitSearchKey(text) {
+  if (text == null) return "";
+  let t = String(text).normalize("NFC").trim();
+  t = t.replace(/[\u064B-\u065F\u0670\u0640]/g, "");
+  t = t.replace(/[أإآٱ]/g, "ا");
+  t = t.replace(/\u0649/g, "ي");
+  return t.toLocaleLowerCase("ar");
+}
+
+export function produitMatchesPrefix(nom, query) {
+  const q = normalizeProduitSearchKey(query);
+  if (!q) return true;
+  return normalizeProduitSearchKey(nom).startsWith(q);
+}
+
+export function getProduitsFiltered() {
+  const list = [...state.produits].sort((a, b) =>
+    normalizeProduitSearchKey(a.nom).localeCompare(normalizeProduitSearchKey(b.nom), "ar"));
+  return list.filter(p => produitMatchesPrefix(p.nom, ui.produitSearch));
+}
 
 function periodeKey(type, cle) {
   return `${type}:${cle}`;
@@ -43,17 +67,19 @@ export function isPeriodClosed(type, cle) {
 }
 
 export function resetState() {
-  state = { budgetMois: {}, budgetSemaine: {}, periodes: {} };
+  state = { budgetMois: {}, budgetSemaine: {}, periodes: {}, produits: [] };
   ui.expanded.clear();
+  ui.produitSearch = "";
   ui.modal = null;
 }
 
 export async function fetchStateFromSupabase() {
   if (!currentUser) return;
-  const [bm, bs, periodes] = await Promise.all([
+  const [bm, bs, periodes, produits] = await Promise.all([
     supabaseClient.from("course_budget_mois").select("*"),
     supabaseClient.from("course_budget_semaine").select("*"),
     supabaseClient.from("course_periode_consommation").select("*"),
+    supabaseClient.from("course_produit_prix").select("*").order("nom"),
   ]);
   if (bm.error) {
     flash(getErrorMessage(bm.error, "Erreur budgets mois. Exécutez supabase/courses.sql."), true);
@@ -78,6 +104,65 @@ export async function fetchStateFromSupabase() {
       state.periodes[periodeKey(r.type_periode, r.cle_periode)] = r;
     }
   }
+  if (produits.error) {
+    flash(getErrorMessage(produits.error, "Erreur référence prix. Mettez à jour supabase/courses.sql."), true);
+    state.produits = [];
+  } else {
+    state.produits = produits.data || [];
+  }
+}
+
+function formatPrixRange(p) {
+  const min = Number(p.prix_min);
+  const max = Number(p.prix_max);
+  if (min === max) return `${money(min)} DH`;
+  return `${money(min)} – ${money(max)} DH`;
+}
+
+export function getProduit(id) {
+  return state.produits.find(p => p.id === id) || null;
+}
+
+export async function addProduitPrix(nom, prix) {
+  if (!isAdmin) return false;
+  const n = nom.trim();
+  const amt = Number(prix);
+  if (!n) { flash("Le nom du produit est obligatoire.", true); return false; }
+  if (!Number.isFinite(amt) || amt < 0) { flash("Prix invalide.", true); return false; }
+  const key = normalizeProduitSearchKey(n);
+  if (state.produits.some(p => normalizeProduitSearchKey(p.nom) === key)) {
+    flash("Ce produit existe déjà.", true);
+    return false;
+  }
+  const { data, error } = await supabaseClient.from("course_produit_prix")
+    .insert({ nom: n, prix_min: amt, prix_max: amt })
+    .select()
+    .single();
+  if (error) { flash(getErrorMessage(error, "Erreur ajout produit."), true); return false; }
+  state.produits.push(data);
+  flash("Produit enregistré.");
+  return true;
+}
+
+export async function recordProduitPrix(id, prix) {
+  if (!isAdmin) return false;
+  const p = getProduit(id);
+  if (!p) return false;
+  const amt = Number(prix);
+  if (!Number.isFinite(amt) || amt < 0) { flash("Prix invalide.", true); return false; }
+  const prix_min = Math.min(Number(p.prix_min), amt);
+  const prix_max = Math.max(Number(p.prix_max), amt);
+  const now = new Date().toISOString();
+  const { data, error } = await supabaseClient.from("course_produit_prix")
+    .update({ prix_min, prix_max, date_modification: now })
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) { flash(getErrorMessage(error, "Erreur mise à jour prix."), true); return false; }
+  const idx = state.produits.findIndex(x => x.id === id);
+  if (idx >= 0) state.produits[idx] = data;
+  flash(`Prix enregistré (${formatPrixRange(data)}).`);
+  return true;
 }
 
 export function monthBudget(monthKey) {

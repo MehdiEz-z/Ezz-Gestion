@@ -4,13 +4,23 @@ import {
   ui,
   setMonthBudget, setWeekBudget,
   applyPeriodConsumption, closePeriod,
+  addProduitPrix, recordProduitPrix,
 } from "./data.js";
 import { render } from "./render.js";
 import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
 
 export function setupEvents() {
   document.addEventListener("click", onClick);
+  document.addEventListener("input", onInput);
   document.addEventListener("submit", onSubmit);
+}
+
+function onInput(e) {
+  if (getActiveModule() !== "maison") return;
+  const el = e.target.closest("[data-input]");
+  if (!el || el.dataset.input !== "produit-search") return;
+  ui.produitSearch = el.value;
+  render();
 }
 
 async function onClick(e) {
@@ -76,6 +86,17 @@ async function onClick(e) {
     });
   }
   else if (action === "close-modal") { dismissModal(ui); render(); }
+  else if (action === "toggle-card") {
+    const key = target.dataset.key;
+    if (!key) return;
+    if (ui.expanded.has(key)) ui.expanded.delete(key);
+    else ui.expanded.add(key);
+    render();
+  }
+  else if (action === "open-edit-produit-prix") {
+    ui.modal = { type: "edit-produit-prix", produitId: target.dataset.produitId };
+    render();
+  }
 }
 
 async function onSubmit(e) {
@@ -103,6 +124,19 @@ async function onSubmit(e) {
         form.dataset.sign,
         form.amount.value,
       );
+      if (ok) ui.modal = null;
+      render();
+    }
+    else if (type === "add-produit-prix") {
+      const ok = await addProduitPrix(form.nom.value, form.prix.value);
+      if (ok) {
+        form.reset();
+        ui.expanded.delete("course-produit-add");
+      }
+      render();
+    }
+    else if (type === "edit-produit-prix") {
+      const ok = await recordProduitPrix(form.dataset.produitId, form.prix.value);
       if (ok) ui.modal = null;
       render();
     }
