@@ -194,14 +194,34 @@ main { padding: 14px 16px 16px; flex: 1; }
 
 .produit-prix-search-row { margin-top: 0; }
 .produit-prix-search-row .field { flex: 1; min-width: 0; }
+.produit-prix-search-row .icon-btn.add {
+  background: var(--month);
+  color: #fff;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  align-self: stretch;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
 
-.produit-prix-row { align-items: center; gap: 8px; }
-.produit-prix-name { flex: 1; min-width: 0; }
+.produit-prix-row {
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+.produit-prix-row .produit-prix-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+}
 .produit-prix-right {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 .produit-prix-cell {
   display: inline-flex;
