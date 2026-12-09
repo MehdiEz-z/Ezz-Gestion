@@ -9,6 +9,8 @@ import {
 import { render } from "./render.js";
 import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
 
+let produitSearchDebounce = null;
+
 export function setupEvents() {
   document.addEventListener("click", onClick);
   document.addEventListener("input", onInput);
@@ -20,7 +22,8 @@ function onInput(e) {
   const el = e.target.closest("[data-input]");
   if (!el || el.dataset.input !== "produit-search") return;
   ui.produitSearch = el.value;
-  render();
+  clearTimeout(produitSearchDebounce);
+  produitSearchDebounce = setTimeout(() => render(), 200);
 }
 
 async function onClick(e) {
@@ -97,6 +100,10 @@ async function onClick(e) {
     ui.modal = { type: "edit-produit-prix", produitId: target.dataset.produitId };
     render();
   }
+  else if (action === "open-add-produit-prix") {
+    ui.modal = { type: "add-produit-prix" };
+    render();
+  }
 }
 
 async function onSubmit(e) {
@@ -130,8 +137,8 @@ async function onSubmit(e) {
     else if (type === "add-produit-prix") {
       const ok = await addProduitPrix(form.nom.value, form.prix.value);
       if (ok) {
-        form.reset();
-        ui.expanded.delete("course-produit-add");
+        ui.modal = null;
+        if (!ui.expanded.has("course-ref-prix")) ui.expanded.add("course-ref-prix");
       }
       render();
     }
