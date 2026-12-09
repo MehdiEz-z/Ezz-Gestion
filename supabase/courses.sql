@@ -29,4 +29,18 @@ create policy "course_budget_mois_all" on course_budget_mois for all to authenti
 create policy "course_budget_semaine_all" on course_budget_semaine for all to authenticated using (true) with check (true);
 create policy "course_periode_consommation_all" on course_periode_consommation for all to authenticated using (true) with check (true);
 
-grant select, insert, update, delete on course_budget_mois, course_budget_semaine, course_periode_consommation to authenticated;
+create table course_produit_prix (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null,
+  prix_min numeric(12, 2) not null check (prix_min >= 0),
+  prix_max numeric(12, 2) not null check (prix_max >= 0),
+  date_modification timestamptz not null default now(),
+  check (prix_max >= prix_min)
+);
+
+create unique index course_produit_prix_nom on course_produit_prix (lower(trim(nom)));
+
+alter table course_produit_prix enable row level security;
+create policy "course_produit_prix_all" on course_produit_prix for all to authenticated using (true) with check (true);
+
+grant select, insert, update, delete on course_budget_mois, course_budget_semaine, course_periode_consommation, course_produit_prix to authenticated;
