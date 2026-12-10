@@ -262,9 +262,21 @@ function renderReferentielTab() {
       <button type="submit" class="btn-small" style="background:var(--ink)">Ajouter</button>
     </form>`;
 
+  const addCards = isAdmin ? `
+      ${renderExpandableAddCard("ref:add-ben", "Ajouter un membre de famille", addBenForm)}
+  ` : "";
+
+  const addDocCard = isAdmin ? `
+      ${renderExpandableAddCard("ref:add-doc", "Ajouter un médecin", addDocForm)}
+  ` : "";
+
+  const addCatCard = isAdmin ? `
+      ${renderExpandableAddCard("ref:add-cat", "Ajouter une catégorie de soin", addCatForm)}
+  ` : "";
+
   return `
     <div class="stack">
-      ${renderExpandableAddCard("ref:add-ben", "Ajouter un membre de famille", addBenForm)}
+      ${addCards}
       <div class="card" style="border-color:var(--week)">
         <div class="card-head" data-action="toggle-card" data-key="ref:famille">
           <div class="card-title" style="color:var(--week)">Famille</div>
@@ -278,7 +290,7 @@ function renderReferentielTab() {
         </div>
       </div>
 
-      ${renderExpandableAddCard("ref:add-doc", "Ajouter un médecin", addDocForm)}
+      ${addDocCard}
       <div class="card" style="border-color:var(--month)">
         <div class="card-head" data-action="toggle-card" data-key="ref:doctors">
           <div class="card-title" style="color:var(--month)">Médecins</div>
@@ -292,7 +304,7 @@ function renderReferentielTab() {
         </div>
       </div>
 
-      ${renderExpandableAddCard("ref:add-cat", "Ajouter une catégorie de soin", addCatForm)}
+      ${addCatCard}
       <div class="card card-list-neutral">
         <div class="card-head" data-action="toggle-card" data-key="ref:care-cats">
           <div class="card-title">Catégories de soins</div>
