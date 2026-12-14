@@ -18,6 +18,7 @@ export let state = {
   budgetSemaine: {},
   periodes: {},
   produits: [],
+  categoriesDepense: [],
 };
 
 export const ui = {
@@ -67,7 +68,7 @@ export function isPeriodClosed(type, cle) {
 }
 
 export function resetState() {
-  state = { budgetMois: {}, budgetSemaine: {}, periodes: {}, produits: [] };
+  state = { budgetMois: {}, budgetSemaine: {}, periodes: {}, produits: [], categoriesDepense: [] };
   ui.expanded.clear();
   ui.produitSearch = "";
   ui.modal = null;
@@ -75,11 +76,12 @@ export function resetState() {
 
 export async function fetchStateFromSupabase() {
   if (!currentUser) return;
-  const [bm, bs, periodes, produits] = await Promise.all([
+  const [bm, bs, periodes, produits, depenses] = await Promise.all([
     supabaseClient.from("course_budget_mois").select("*"),
     supabaseClient.from("course_budget_semaine").select("*"),
     supabaseClient.from("course_periode_consommation").select("*"),
     supabaseClient.from("course_produit_prix").select("*").order("nom"),
+    supabaseClient.from("depense_categorie").select("*").order("nom"),
   ]);
   if (bm.error) {
     flash(getErrorMessage(bm.error, "Erreur budgets mois. Exécutez supabase/courses.sql."), true);
@@ -110,6 +112,101 @@ export async function fetchStateFromSupabase() {
   } else {
     state.produits = produits.data || [];
   }
+  if (depenses.error) {
+    flash(getErrorMessage(depenses.error, "Erreur dépenses. Exécutez supabase/depenses.sql."), true);
+    state.categoriesDepense = [];
+  } else {
+    state.categoriesDepense = depenses.data || [];
+  }
+}
+
+export function getDepenseCategoriesForMonth(moisCle) {
+  return state.categoriesDepense
+    .filter(c => c.mois_cle === moisCle)
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+export function getDepenseCategory(id) {
+  return state.categoriesDepense.find(c => c.id === id) || null;
+}
+
+export function totalDepensesMonth(moisCle) {
+  return getDepenseCategoriesForMonth(moisCle).reduce((s, c) => s + Number(c.solde), 0);
+}
+
+function depenseCategoryNameTaken(nom, moisCle) {
+  const key = nom.trim().toLowerCase();
+  return getDepenseCategoriesForMonth(moisCle).some(c => c.nom.trim().toLowerCase() === key);
+}
+
+export async function addDepenseCategory(nom, moisCle) {
+  if (!isAdmin) return false;
+  const n = nom.trim();
+  if (!n) { flash("Le nom est obligatoire.", true); return false; }
+  if (!moisCle) { flash("Mois invalide.", true); return false; }
+  if (depenseCategoryNameTaken(n, moisCle)) {
+    flash("Cette catégorie existe déjà pour ce mois.", true);
+    return false;
+  }
+  const { data, error } = await supabaseClient.from("depense_categorie")
+    .insert({ mois_cle: moisCle, nom: n, solde: 0 })
+    .select()
+    .single();
+  if (error) { flash(getErrorMessage(error, "Erreur ajout catégorie."), true); return false; }
+  state.categoriesDepense.push(data);
+  flash("Catégorie ajoutée.");
+  return true;
+}
+
+/** @param {"in"|"out"} sign — in: dépense, out: correction */
+export async function applyDepenseCategoryAmount(categoryId, sign, amount) {
+  if (!isAdmin) return false;
+  const cat = getDepenseCategory(categoryId);
+  if (!cat) return false;
+  const amt = Number(amount);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    flash("Montant invalide.", true);
+    return false;
+  }
+  const solde = Number(cat.solde);
+  const now = new Date().toISOString();
+
+  if (sign === "in") {
+    const newSolde = solde + amt;
+    const { data, error } = await supabaseClient.from("depense_categorie")
+      .update({ solde: newSolde, date_modification: now })
+      .eq("id", categoryId)
+      .select()
+      .single();
+    if (error) { flash(getErrorMessage(error, "Erreur enregistrement."), true); return false; }
+    const idx = state.categoriesDepense.findIndex(c => c.id === categoryId);
+    if (idx >= 0) state.categoriesDepense[idx] = data;
+    flash("Dépense enregistrée.");
+    return true;
+  }
+
+  if (amt > solde + 0.001) {
+    flash(`Le montant dépasse le solde de la catégorie (${money(solde)} DH).`, true);
+    return false;
+  }
+
+  const newSolde = solde - amt;
+  if (newSolde <= 0.001) {
+    const { error } = await supabaseClient.from("depense_categorie").delete().eq("id", categoryId);
+    if (error) { flash(getErrorMessage(error, "Erreur suppression catégorie."), true); return false; }
+    state.categoriesDepense = state.categoriesDepense.filter(c => c.id !== categoryId);
+  } else {
+    const { data, error } = await supabaseClient.from("depense_categorie")
+      .update({ solde: newSolde, date_modification: now })
+      .eq("id", categoryId)
+      .select()
+      .single();
+    if (error) { flash(getErrorMessage(error, "Erreur enregistrement."), true); return false; }
+    const idx = state.categoriesDepense.findIndex(c => c.id === categoryId);
+    if (idx >= 0) state.categoriesDepense[idx] = data;
+  }
+  flash("Correction enregistrée.");
+  return true;
 }
 
 function formatPrixRange(p) {

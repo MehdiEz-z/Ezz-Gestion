@@ -5,6 +5,7 @@ import {
   setMonthBudget, setWeekBudget,
   applyPeriodConsumption, closePeriod,
   addProduitPrix, recordProduitPrix,
+  addDepenseCategory, applyDepenseCategoryAmount,
 } from "./data.js";
 import { render } from "./render.js";
 import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
@@ -104,6 +105,15 @@ async function onClick(e) {
     ui.modal = { type: "add-produit-prix" };
     render();
   }
+  else if (action === "open-depense-amount") {
+    if (target.disabled) return;
+    ui.modal = {
+      type: "depense-amount",
+      categoryId: target.dataset.categoryId,
+      sign: target.dataset.sign,
+    };
+    render();
+  }
 }
 
 async function onSubmit(e) {
@@ -144,6 +154,24 @@ async function onSubmit(e) {
     }
     else if (type === "edit-produit-prix") {
       const ok = await recordProduitPrix(form.dataset.produitId, form.prix.value);
+      if (ok) ui.modal = null;
+      render();
+    }
+    else if (type === "add-depense-category") {
+      const ok = await addDepenseCategory(form.nom.value, form.dataset.moisCle);
+      if (ok) {
+        form.reset();
+        const key = `depense-add:${form.dataset.moisCle}`;
+        if (ui.expanded.has(key)) ui.expanded.delete(key);
+      }
+      render();
+    }
+    else if (type === "depense-amount") {
+      const ok = await applyDepenseCategoryAmount(
+        form.dataset.categoryId,
+        form.dataset.sign,
+        form.amount.value,
+      );
       if (ok) ui.modal = null;
       render();
     }
