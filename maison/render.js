@@ -4,6 +4,7 @@ import {
   isPeriodClosed, monthBudget, weekBudget,
   canAddPeriodConsumption, visibleWeekSegments,
   getProduitsFiltered, getProduit,
+  getDepenseCategoriesForMonth, totalDepensesMonth, getDepenseCategory,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
@@ -12,6 +13,65 @@ import {
   monthLabel, monthsRangeFrom, money, toISO, COURSE_START_MONTH,
 } from "../shared/utils.js";
 import { preserveScroll } from "../shared/ui-persist.js";
+
+function renderExpandableAddCard(key, title, bodyHtml) {
+  const open = ui.expanded.has(key);
+  return `
+    <div class="card card-add">
+      <div class="card-head" data-action="toggle-card" data-key="${key}">
+        <div class="card-title">${title}</div>
+        <span class="chevron">${open ? "▲" : "▼"}</span>
+      </div>
+      <div class="card-body ${open ? "open" : ""}">${bodyHtml}</div>
+    </div>`;
+}
+
+function renderDepenseCategoryRow(c) {
+  const bal = Number(c.solde);
+  return `
+    <li class="item-row">
+      <div class="item-name">${esc(c.nom)}</div>
+      <div class="item-amount">${money(bal)} DH</div>
+      <div class="item-actions">
+        ${isAdmin ? `
+          <button type="button" class="icon-btn add" data-action="open-depense-amount" data-sign="in" data-category-id="${c.id}" title="Dépense">＋</button>
+          <button type="button" class="icon-btn" data-action="open-depense-amount" data-sign="out" data-category-id="${c.id}" title="Correction" ${bal <= 0 ? "disabled" : ""}>−</button>
+        ` : ""}
+      </div>
+    </li>`;
+}
+
+function renderDepensesTab(monthKey) {
+  const cats = getDepenseCategoriesForMonth(monthKey);
+  const total = totalDepensesMonth(monthKey);
+  const addKey = `depense-add:${monthKey}`;
+
+  const addForm = `
+    <form class="form-col" data-form="add-depense-category" data-mois-cle="${esc(monthKey)}">
+      <input class="field" name="nom" placeholder="Nom de la catégorie" required />
+      <button type="submit" class="btn-primary">Ajouter</button>
+    </form>`;
+
+  const listBlock = cats.length === 0
+    ? `<div class="small-label">Aucune catégorie.</div>`
+    : `<ul class="list">${cats.map(renderDepenseCategoryRow).join("")}</ul>`;
+
+  return `
+    <div class="card" style="border-color:var(--danger)">
+      <div class="card-head">
+        <div class="card-title" style="color:var(--danger)">Total dépenses</div>
+        <div class="card-preview">${money(total)} DH</div>
+      </div>
+    </div>
+    ${isAdmin ? renderExpandableAddCard(addKey, "Ajouter une catégorie", addForm) : ""}
+    <div class="card" style="border-color:var(--danger)">
+      <div class="card-head">
+        <div class="card-title" style="color:var(--danger)">Catégories dépenses</div>
+        <div class="card-preview">${cats.length} catégorie${cats.length > 1 ? "s" : ""}</div>
+      </div>
+      <div class="card-body open">${listBlock}</div>
+    </div>`;
+}
 
 function weekSegmentStatus(seg, monthKey, isActiveMonth) {
   if (!isActiveMonth) return "past";
@@ -44,7 +104,7 @@ export function render() {
 
     const main = document.getElementById("main");
     if (ui.subTab === "depenses") {
-      main.innerHTML = `<div class="stack"><div class="card"><div class="card-body open"><div class="small-label">Bloc Dépenses — à venir.</div></div></div></div>`;
+      main.innerHTML = `<div class="stack">${renderDepensesTab(ui.viewedMonthKey)}</div>`;
     } else {
       main.innerHTML = renderCourseTab(ui.viewedMonthKey);
     }
@@ -364,7 +424,25 @@ function renderModal() {
   if (m.type === "course-amount") return renderCourseAmountModal(m);
   if (m.type === "edit-produit-prix") return renderEditProduitPrixModal(m);
   if (m.type === "add-produit-prix") return renderAddProduitPrixModal();
+  if (m.type === "depense-amount") return renderDepenseAmountModal(m);
   return "";
+}
+
+function renderDepenseAmountModal(m) {
+  const c = getDepenseCategory(m.categoryId);
+  if (!c) return "";
+  const isIn = m.sign === "in";
+  return `
+    <div class="overlay" data-overlay-close="modal">
+      <div class="sheet">
+        <div class="sheet-title">${esc(c.nom)} <button type="button" class="close-btn" data-action="close-modal">✕</button></div>
+        <p class="small-label" style="margin-bottom:12px">${isIn ? "Dépense" : "Correction"}</p>
+        <form class="form-col" data-form="depense-amount" data-category-id="${c.id}" data-sign="${m.sign}">
+          <input class="field" name="amount" type="number" min="0.01" step="0.01" placeholder="Montant" required autofocus />
+          <button type="submit" class="btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    </div>`;
 }
 
 function renderAddProduitPrixModal() {
