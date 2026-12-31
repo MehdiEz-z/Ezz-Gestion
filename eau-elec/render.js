@@ -50,8 +50,8 @@ function renderPersonHead(name, partDh, titleColor) {
     : `<span class="utility-person-part"></span>`;
   return `
     <div class="utility-person-head">
-      ${partHtml}
       <span class="utility-person-name" style="color:${titleColor}">${esc(name)}</span>
+      ${partHtml}
     </div>`;
 }
 
