@@ -805,6 +805,13 @@ body.read-only-mode #app [data-form] { display: none !important; }
   color: var(--ink);
 }
 
+.utility-person-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .utility-meter-col { gap: 8px; }
 
 .utility-meter-col .btn-small { width: 100%; }
