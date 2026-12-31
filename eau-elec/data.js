@@ -6,10 +6,10 @@ import {
 } from "../shared/utils.js";
 
 export let state = {
-  persons: [],
-  bills: [],
-  elecReadings: [],
-  waterShares: [],
+  personnes: [],
+  factures: [],
+  relevesElec: [],
+  partsEau: [],
 };
 
 export const ui = {
@@ -21,61 +21,61 @@ export const ui = {
 };
 
 export function resetState() {
-  state = { persons: [], bills: [], elecReadings: [], waterShares: [] };
+  state = { personnes: [], factures: [], relevesElec: [], partsEau: [] };
 }
 
 export async function fetchStateFromSupabase() {
   if (!currentUser) return;
-  const [persons, bills, elec, water] = await Promise.all([
-    supabaseClient.from("utility_persons").select("*").order("last_name").order("first_name"),
-    supabaseClient.from("utility_bills").select("*").order("month_key"),
-    supabaseClient.from("utility_elec_readings").select("*"),
-    supabaseClient.from("utility_water_shares").select("*"),
+  const [personnes, factures, releves, parts] = await Promise.all([
+    supabaseClient.from("eau_elec_personne").select("*").order("nom").order("prenom"),
+    supabaseClient.from("eau_elec_facture_mois").select("*").order("mois_cle"),
+    supabaseClient.from("eau_elec_releve_elec").select("*"),
+    supabaseClient.from("eau_elec_part_eau").select("*"),
   ]);
 
-  if (persons.error) { flash(getErrorMessage(persons.error, "Erreur chargement personnes."), true); return; }
-  if (bills.error) { flash(getErrorMessage(bills.error, "Erreur chargement factures."), true); return; }
-  if (elec.error) { flash(getErrorMessage(elec.error, "Erreur chargement électricité."), true); return; }
-  if (water.error) { flash(getErrorMessage(water.error, "Erreur chargement eau."), true); return; }
+  if (personnes.error) { flash(getErrorMessage(personnes.error, "Erreur chargement personnes. Exécutez supabase/eau-elec.sql."), true); return; }
+  if (factures.error) { flash(getErrorMessage(factures.error, "Erreur chargement factures."), true); return; }
+  if (releves.error) { flash(getErrorMessage(releves.error, "Erreur chargement relevés élec."), true); return; }
+  if (parts.error) { flash(getErrorMessage(parts.error, "Erreur chargement parts eau."), true); return; }
 
-  state.persons = (persons.data || []).map(p => ({
+  state.personnes = (personnes.data || []).map(p => ({
     ...p,
-    is_app_owner: p.is_app_owner === true || p.is_app_owner === "true" || p.is_app_owner === "t",
+    proprietaire_app: p.proprietaire_app === true || p.proprietaire_app === "true" || p.proprietaire_app === "t",
   }));
-  state.bills = bills.data || [];
-  state.elecReadings = elec.data || [];
-  state.waterShares = water.data || [];
+  state.factures = factures.data || [];
+  state.relevesElec = releves.data || [];
+  state.partsEau = parts.data || [];
 
   const hasOwner = hasUtilityAppOwner();
-  if (isAdmin && !hasOwner && state.persons.length === 1) {
-    await setPersonAppOwner(state.persons[0].id);
+  if (isAdmin && !hasOwner && state.personnes.length === 1) {
+    await setPersonAppOwner(state.personnes[0].id);
   }
 }
 
 export function personName(p) {
-  return `${p.first_name} ${p.last_name}`;
+  return `${p.prenom} ${p.nom}`;
 }
 
 export function hasUtilityAppOwner() {
-  return state.persons.some(p => p.is_app_owner);
+  return state.personnes.some(p => p.proprietaire_app);
 }
 
 export function getBill(monthKey) {
-  return state.bills.find(b => b.month_key === monthKey) || null;
+  return state.factures.find(b => b.mois_cle === monthKey) || null;
 }
 
 export function getBillId(monthKey) {
   return getBill(monthKey)?.id || null;
 }
 
-export function elecReading(billId, personId) {
-  if (!billId) return null;
-  return state.elecReadings.find(r => r.bill_id === billId && r.person_id === personId) || null;
+export function elecReading(factureId, personneId) {
+  if (!factureId) return null;
+  return state.relevesElec.find(r => r.facture_id === factureId && r.personne_id === personneId) || null;
 }
 
-export function waterShare(billId, personId) {
-  if (!billId) return null;
-  return state.waterShares.find(s => s.bill_id === billId && s.person_id === personId) || null;
+export function waterShare(factureId, personneId) {
+  if (!factureId) return null;
+  return state.partsEau.find(s => s.facture_id === factureId && s.personne_id === personneId) || null;
 }
 
 export function isFirstEauMonth(monthKey) {
@@ -86,27 +86,26 @@ export function isPrevMonthElecComplete(monthKey) {
   if (isFirstEauMonth(monthKey)) return true;
   const prevKey = previousMonthKey(monthKey);
   if (prevKey < EAU_START_MONTH) return true;
-  if (state.persons.length === 0) return true;
+  if (state.personnes.length === 0) return true;
   const prevBill = getBill(prevKey);
   if (!prevBill) return false;
-  return state.persons.every(p => {
+  return state.personnes.every(p => {
     const r = elecReading(prevBill.id, p.id);
-    return r && r.curr_meter != null;
+    return r && r.releve_courant != null;
   });
 }
 
-/** Relevé précédent affiché : saisi (août) ou fin de mois N-1 */
-export function getPrevMeter(monthKey, personId) {
+export function getPrevMeter(monthKey, personneId) {
   const bill = getBill(monthKey);
-  const saved = bill ? elecReading(bill.id, personId) : null;
-  if (saved) return Number(saved.prev_meter);
+  const saved = bill ? elecReading(bill.id, personneId) : null;
+  if (saved) return Number(saved.releve_precedent);
 
   if (isFirstEauMonth(monthKey)) return null;
 
   const prevBill = getBill(previousMonthKey(monthKey));
   if (!prevBill) return null;
-  const prevReading = elecReading(prevBill.id, personId);
-  return prevReading ? Number(prevReading.curr_meter) : null;
+  const prevReading = elecReading(prevBill.id, personneId);
+  return prevReading ? Number(prevReading.releve_courant) : null;
 }
 
 export function calcElecConso(prevMeter, currMeter) {
@@ -137,17 +136,17 @@ export function calcWaterShare(billTotal, personCount) {
 
 export function monthElecStats(monthKey) {
   const bill = getBill(monthKey);
-  if (!bill || bill.elec_bill_total == null) {
+  if (!bill || bill.montant_facture_elec == null) {
     return { toPay: 0, paid: 0, total: 0, hasData: false };
   }
 
-  const billTotal = Number(bill.elec_bill_total);
+  const billTotal = Number(bill.montant_facture_elec);
 
   if (!hasElecSharesCalculated(bill)) {
     let paid = 0;
-    for (const p of state.persons) {
+    for (const p of state.personnes) {
       const r = elecReading(bill.id, p.id);
-      if (r?.paid_at && Number(r.share_amount) > 0) paid += Number(r.share_amount);
+      if (r?.date_paiement && Number(r.montant_part) > 0) paid += Number(r.montant_part);
     }
     const toPay = Math.max(0, billTotal - paid);
     return { toPay, paid, total: billTotal, hasData: true };
@@ -155,11 +154,11 @@ export function monthElecStats(monthKey) {
 
   let toPay = 0;
   let paid = 0;
-  for (const p of state.persons) {
+  for (const p of state.personnes) {
     const r = elecReading(bill.id, p.id);
     if (!r) continue;
-    const share = Number(r.share_amount);
-    if (r.paid_at) paid += share;
+    const share = Number(r.montant_part);
+    if (r.date_paiement) paid += share;
     else toPay += share;
   }
   return { toPay, paid, total: toPay + paid, hasData: true };
@@ -167,54 +166,53 @@ export function monthElecStats(monthKey) {
 
 export function hasElecSharesCalculated(monthKeyOrBill) {
   const bill = typeof monthKeyOrBill === "string" ? getBill(monthKeyOrBill) : monthKeyOrBill;
-  if (!bill?.elec_bill_total) return false;
-  if (state.persons.length === 0) return false;
+  if (!bill?.montant_facture_elec) return false;
+  if (state.personnes.length === 0) return false;
 
-  const allHaveShare = state.persons.every(p => {
+  const allHaveShare = state.personnes.every(p => {
     const r = elecReading(bill.id, p.id);
-    return r && r.curr_meter != null && Number(r.share_amount) > 0;
+    return r && r.releve_courant != null && Number(r.montant_part) > 0;
   });
   if (allHaveShare) return true;
 
   const entries = collectElecEntriesFromSaved(bill);
   if (!entries) return false;
-  return calcElecShares(bill.elec_bill_total, entries) != null;
+  return calcElecShares(bill.montant_facture_elec, entries) != null;
 }
 
 export function monthWaterStats(monthKey) {
   const bill = getBill(monthKey);
-  if (!bill || bill.water_bill_total == null) {
+  if (!bill || bill.montant_facture_eau == null) {
     return { toPay: 0, paid: 0, total: 0, hasData: false };
   }
   let toPay = 0;
   let paid = 0;
-  for (const p of state.persons) {
+  for (const p of state.personnes) {
     const s = waterShare(bill.id, p.id);
     if (!s) continue;
-    const share = Number(s.share_amount);
-    if (s.paid_at) paid += share;
+    const share = Number(s.montant_part);
+    if (s.date_paiement) paid += share;
     else toPay += share;
   }
-  const total = toPay + paid || Number(bill.water_bill_total);
+  const total = toPay + paid || Number(bill.montant_facture_eau);
   return { toPay, paid, total, hasData: true };
 }
 
-export function personRecap(monthKey, personId) {
+export function personRecap(monthKey, personneId) {
   const bill = getBill(monthKey);
   if (!bill) return { elec: 0, water: 0, total: 0, elecPaid: false, waterPaid: false };
-  const er = elecReading(bill.id, personId);
-  const ws = waterShare(bill.id, personId);
-  const elec = er && Number(er.share_amount) > 0 ? Number(er.share_amount) : 0;
-  const water = ws ? Number(ws.share_amount) : 0;
+  const er = elecReading(bill.id, personneId);
+  const ws = waterShare(bill.id, personneId);
+  const elec = er && Number(er.montant_part) > 0 ? Number(er.montant_part) : 0;
+  const water = ws ? Number(ws.montant_part) : 0;
   return {
     elec, water, total: elec + water,
-    elecPaid: !!(er && er.paid_at),
-    waterPaid: !!(ws && ws.paid_at),
+    elecPaid: !!(er && er.date_paiement),
+    waterPaid: !!(ws && ws.date_paiement),
   };
 }
 
-/** Synthèse globale : tous mois confondus */
-export function personGlobalSummary(personId) {
+export function personGlobalSummary(personneId) {
   let chargeElec = 0;
   let chargeWater = 0;
   let paidElec = 0;
@@ -222,19 +220,19 @@ export function personGlobalSummary(personId) {
   let totalElec = 0;
   let totalWater = 0;
 
-  for (const bill of state.bills) {
-    const er = elecReading(bill.id, personId);
-    if (er && er.curr_meter != null && Number(er.share_amount) > 0) {
-      const amt = Number(er.share_amount);
+  for (const bill of state.factures) {
+    const er = elecReading(bill.id, personneId);
+    if (er && er.releve_courant != null && Number(er.montant_part) > 0) {
+      const amt = Number(er.montant_part);
       totalElec += amt;
-      if (er.paid_at) paidElec += amt;
+      if (er.date_paiement) paidElec += amt;
       else chargeElec += amt;
     }
-    const ws = waterShare(bill.id, personId);
+    const ws = waterShare(bill.id, personneId);
     if (ws) {
-      const amt = Number(ws.share_amount);
+      const amt = Number(ws.montant_part);
       totalWater += amt;
-      if (ws.paid_at) paidWater += amt;
+      if (ws.date_paiement) paidWater += amt;
       else chargeWater += amt;
     }
   }
@@ -274,48 +272,48 @@ async function ensureBill(monthKey) {
   let bill = getBill(monthKey);
   if (bill) return bill;
 
-  const { data, error } = await supabaseClient.from("utility_bills")
-    .insert({ month_key: monthKey }).select().single();
+  const { data, error } = await supabaseClient.from("eau_elec_facture_mois")
+    .insert({ mois_cle: monthKey }).select().single();
   if (error) { flash(getErrorMessage(error, "Erreur création mois."), true); return null; }
-  state.bills.push(data);
+  state.factures.push(data);
   return data;
 }
 
-export async function addPerson(firstName, lastName, phone) {
+export async function addPerson(prenom, nom, telephone) {
   if (!isAdmin) return false;
-  const fn = normalizeName(firstName);
-  const ln = normalizeName(lastName);
-  if (!fn || !ln) { flash("Prénom et nom obligatoires.", true); return false; }
+  const p = normalizeName(prenom);
+  const n = normalizeName(nom);
+  if (!p || !n) { flash("Prénom et nom obligatoires.", true); return false; }
 
-  const { data, error } = await supabaseClient.from("utility_persons")
-    .insert({ first_name: fn, last_name: ln, phone: (phone || "").trim() }).select().single();
+  const { data, error } = await supabaseClient.from("eau_elec_personne")
+    .insert({ prenom: p, nom: n, telephone: (telephone || "").trim() }).select().single();
   if (error) { flash(getErrorMessage(error, "Erreur ajout personne."), true); return false; }
-  state.persons.push(data);
+  state.personnes.push(data);
   flash("Personne ajoutée.");
   return true;
 }
 
-export async function updatePerson(personId, firstName, lastName, phone) {
+export async function updatePerson(personneId, prenom, nom, telephone) {
   if (!isAdmin) return false;
-  const fn = normalizeName(firstName);
-  const ln = normalizeName(lastName);
-  if (!fn || !ln) { flash("Prénom et nom obligatoires.", true); return false; }
+  const p = normalizeName(prenom);
+  const n = normalizeName(nom);
+  if (!p || !n) { flash("Prénom et nom obligatoires.", true); return false; }
 
-  const { data, error } = await supabaseClient.from("utility_persons")
-    .update({ first_name: fn, last_name: ln, phone: (phone || "").trim() })
-    .eq("id", personId).select().single();
+  const { data, error } = await supabaseClient.from("eau_elec_personne")
+    .update({ prenom: p, nom: n, telephone: (telephone || "").trim() })
+    .eq("id", personneId).select().single();
   if (error) { flash(getErrorMessage(error, "Erreur mise à jour personne."), true); return false; }
-  const p = state.persons.find(x => x.id === personId);
-  if (p) Object.assign(p, data);
+  const row = state.personnes.find(x => x.id === personneId);
+  if (row) Object.assign(row, data);
   flash("Personne mise à jour.");
   return true;
 }
 
-export async function setPersonAppOwner(personId) {
+export async function setPersonAppOwner(personneId) {
   if (!isAdmin) return false;
-  const ok = await setAppOwner(personId);
+  const ok = await setAppOwner(personneId);
   if (!ok) return false;
-  state.persons.forEach(p => { p.is_app_owner = p.id === personId; });
+  state.personnes.forEach(p => { p.proprietaire_app = p.id === personneId; });
   return true;
 }
 
@@ -327,92 +325,92 @@ export async function saveElecBillTotal(monthKey, billTotal) {
   const bill = await ensureBill(monthKey);
   if (!bill) return false;
 
-  const { error: billErr } = await supabaseClient.from("utility_bills")
-    .update({ elec_bill_total: total, updated_at: new Date().toISOString() })
+  const { error: billErr } = await supabaseClient.from("eau_elec_facture_mois")
+    .update({ montant_facture_elec: total, date_modification: new Date().toISOString() })
     .eq("id", bill.id);
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture élec."), true); return false; }
-  bill.elec_bill_total = total;
+  bill.montant_facture_elec = total;
 
   flash("Facture électricité enregistrée.");
   return true;
 }
 
-function buildSingleElecEntry(monthKey, bill, personId, inp) {
-  const p = state.persons.find(x => x.id === personId);
-  if (!p) return null;
-  if (elecReading(bill.id, personId)?.paid_at) return null;
+function buildSingleElecEntry(monthKey, bill, personneId, inp) {
+  const pers = state.personnes.find(x => x.id === personneId);
+  if (!pers) return null;
+  if (elecReading(bill.id, personneId)?.date_paiement) return null;
 
-  const existing = elecReading(bill.id, personId);
-  let prev = getPrevMeter(monthKey, personId);
+  const existing = elecReading(bill.id, personneId);
+  let prev = getPrevMeter(monthKey, personneId);
   if (isFirstEauMonth(monthKey)) {
-    const rawPrev = inp?.prevMeter ?? (existing ? existing.prev_meter : null);
+    const rawPrev = inp?.prevMeter ?? (existing ? existing.releve_precedent : null);
     prev = Number(rawPrev);
     if (!Number.isFinite(prev) || prev < 0) {
-      flash(`Relevé ${monthLabel(previousMonthKey(monthKey))} invalide pour ${personName(p)}.`, true);
+      flash(`Relevé ${monthLabel(previousMonthKey(monthKey))} invalide pour ${personName(pers)}.`, true);
       return null;
     }
   } else if (prev == null) {
-    flash(`Relevé précédent manquant pour ${personName(p)}.`, true);
+    flash(`Relevé précédent manquant pour ${personName(pers)}.`, true);
     return null;
   }
 
-  const rawCurr = inp?.currMeter ?? (existing ? existing.curr_meter : null);
+  const rawCurr = inp?.currMeter ?? (existing ? existing.releve_courant : null);
   const curr = Number(rawCurr);
   if (!Number.isFinite(curr) || curr < prev) {
-    flash(`Relevé ${monthLabel(monthKey)} invalide pour ${personName(p)}.`, true);
+    flash(`Relevé ${monthLabel(monthKey)} invalide pour ${personName(pers)}.`, true);
     return null;
   }
-  return { personId, conso: calcElecConso(prev, curr), prev, curr };
+  return { personId: personneId, conso: calcElecConso(prev, curr), prev, curr };
 }
 
 function collectElecEntriesFromSaved(bill) {
   const entries = [];
-  for (const p of state.persons) {
-    if (elecReading(bill.id, p.id)?.paid_at) continue;
+  for (const p of state.personnes) {
+    if (elecReading(bill.id, p.id)?.date_paiement) continue;
     const r = elecReading(bill.id, p.id);
-    if (!r || r.curr_meter == null || r.prev_meter == null) return null;
-    const prev = Number(r.prev_meter);
-    const curr = Number(r.curr_meter);
+    if (!r || r.releve_courant == null || r.releve_precedent == null) return null;
+    const prev = Number(r.releve_precedent);
+    const curr = Number(r.releve_courant);
     if (!Number.isFinite(prev) || !Number.isFinite(curr) || curr < prev) return null;
     entries.push({ personId: p.id, conso: calcElecConso(prev, curr), prev, curr });
   }
-  const unpaidCount = state.persons.filter(x => !elecReading(bill.id, x.id)?.paid_at).length;
+  const unpaidCount = state.personnes.filter(x => !elecReading(bill.id, x.id)?.date_paiement).length;
   if (entries.length !== unpaidCount || unpaidCount === 0) return null;
   return entries;
 }
 
-async function upsertElecReading(bill, personId, prev, curr, shareAmount) {
-  const existing = elecReading(bill.id, personId);
+async function upsertElecReading(bill, personneId, prev, curr, shareAmount) {
+  const existing = elecReading(bill.id, personneId);
   const payload = {
-    bill_id: bill.id,
-    person_id: personId,
-    prev_meter: prev,
-    curr_meter: curr,
-    share_amount: shareAmount,
+    facture_id: bill.id,
+    personne_id: personneId,
+    releve_precedent: prev,
+    releve_courant: curr,
+    montant_part: shareAmount,
   };
 
   if (existing) {
-    const { data, error } = await supabaseClient.from("utility_elec_readings")
+    const { data, error } = await supabaseClient.from("eau_elec_releve_elec")
       .update(payload).eq("id", existing.id).select().single();
     if (error) { flash(getErrorMessage(error, "Erreur enregistrement relevé."), true); return false; }
     Object.assign(existing, data);
   } else {
-    const { data, error } = await supabaseClient.from("utility_elec_readings")
+    const { data, error } = await supabaseClient.from("eau_elec_releve_elec")
       .insert(payload).select().single();
     if (error) { flash(getErrorMessage(error, "Erreur enregistrement relevé."), true); return false; }
-    state.elecReadings.push(data);
+    state.relevesElec.push(data);
   }
   return true;
 }
 
 async function recalcElecShares(monthKey, silent = false) {
   const bill = getBill(monthKey);
-  if (!bill?.elec_bill_total) return true;
+  if (!bill?.montant_facture_elec) return true;
 
   const entries = collectElecEntriesFromSaved(bill);
   if (!entries) return true;
 
-  const shares = calcElecShares(bill.elec_bill_total, entries);
+  const shares = calcElecShares(bill.montant_facture_elec, entries);
   if (!shares) {
     if (!silent) flash("Impossible de calculer les parts électricité.", true);
     return false;
@@ -429,20 +427,20 @@ async function recalcElecShares(monthKey, silent = false) {
   return true;
 }
 
-export async function saveElecMeters(monthKey, personId, inp, silent = false) {
+export async function saveElecMeters(monthKey, personneId, inp, silent = false) {
   if (!isAdmin) return false;
-  if (state.persons.length === 0) { flash("Ajoutez des personnes dans le Référentiel.", true); return false; }
+  if (state.personnes.length === 0) { flash("Ajoutez des personnes dans le Référentiel.", true); return false; }
 
   const bill = await ensureBill(monthKey);
   if (!bill) return false;
 
-  const entry = buildSingleElecEntry(monthKey, bill, personId, inp);
+  const entry = buildSingleElecEntry(monthKey, bill, personneId, inp);
   if (!entry) return false;
 
-  const ok = await upsertElecReading(bill, personId, entry.prev, entry.curr, 0);
+  const ok = await upsertElecReading(bill, personneId, entry.prev, entry.curr, 0);
   if (!ok) return false;
 
-  if (bill.elec_bill_total != null) {
+  if (bill.montant_facture_elec != null) {
     const recalcOk = await recalcElecShares(monthKey, true);
     if (!recalcOk) return false;
   }
@@ -455,7 +453,7 @@ export async function saveElecMonth(monthKey, billTotal, personInputs) {
   if (!isAdmin) return false;
   const ok = await saveElecBillTotal(monthKey, billTotal);
   if (!ok) return false;
-  for (const p of state.persons) {
+  for (const p of state.personnes) {
     const inp = personInputs[p.id];
     if (inp && (inp.currMeter || inp.prevMeter)) {
       const meterOk = await saveElecMeters(monthKey, p.id, inp, true);
@@ -474,30 +472,30 @@ export async function saveWaterMonth(monthKey, billTotal) {
   const bill = await ensureBill(monthKey);
   if (!bill) return false;
 
-  const { error: billErr } = await supabaseClient.from("utility_bills")
-    .update({ water_bill_total: total, updated_at: new Date().toISOString() })
+  const { error: billErr } = await supabaseClient.from("eau_elec_facture_mois")
+    .update({ montant_facture_eau: total, date_modification: new Date().toISOString() })
     .eq("id", bill.id);
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture eau."), true); return false; }
-  bill.water_bill_total = total;
+  bill.montant_facture_eau = total;
 
   flash("Facture eau enregistrée.");
   return true;
 }
 
-export async function markElecPaid(monthKey, personId, paymentMethod = "banque") {
+export async function markElecPaid(monthKey, personneId, paymentMethod = "banque") {
   if (!isAdmin) return false;
   const bill = getBill(monthKey);
-  const r = bill ? elecReading(bill.id, personId) : null;
+  const r = bill ? elecReading(bill.id, personneId) : null;
   if (!r) { flash("Aucune part électricité à payer.", true); return false; }
-  if (r.paid_at) return true;
+  if (r.date_paiement) return true;
 
-  const p = state.persons.find(x => x.id === personId);
-  if (p?.is_app_owner) {
+  const p = state.personnes.find(x => x.id === personneId);
+  if (p?.proprietaire_app) {
     await loadWalletData();
     const walletOk = await syncUtilityPayment({
       monthKey,
       personName: personName(p),
-      amount: Number(r.share_amount),
+      amount: Number(r.montant_part),
       sourceType: "elec_pay",
       refKey: `elec:${r.id}`,
       paymentMethod,
@@ -505,28 +503,28 @@ export async function markElecPaid(monthKey, personId, paymentMethod = "banque")
     if (!walletOk) return false;
   }
 
-  const { data, error } = await supabaseClient.from("utility_elec_readings")
-    .update({ paid_at: new Date().toISOString() }).eq("id", r.id).select().single();
+  const { data, error } = await supabaseClient.from("eau_elec_releve_elec")
+    .update({ date_paiement: new Date().toISOString() }).eq("id", r.id).select().single();
   if (error) { flash(getErrorMessage(error, "Erreur paiement électricité."), true); return false; }
   Object.assign(r, data);
   flash("Paiement électricité enregistré.");
   return true;
 }
 
-export async function markWaterPaid(monthKey, personId, paymentMethod = "banque") {
+export async function markWaterPaid(monthKey, personneId, paymentMethod = "banque") {
   if (!isAdmin) return false;
   const bill = getBill(monthKey);
-  const s = bill ? waterShare(bill.id, personId) : null;
+  const s = bill ? waterShare(bill.id, personneId) : null;
   if (!s) { flash("Aucune part eau à payer.", true); return false; }
-  if (s.paid_at) return true;
+  if (s.date_paiement) return true;
 
-  const p = state.persons.find(x => x.id === personId);
-  if (p?.is_app_owner) {
+  const p = state.personnes.find(x => x.id === personneId);
+  if (p?.proprietaire_app) {
     await loadWalletData();
     const walletOk = await syncUtilityPayment({
       monthKey,
       personName: personName(p),
-      amount: Number(s.share_amount),
+      amount: Number(s.montant_part),
       sourceType: "water_pay",
       refKey: `water:${s.id}`,
       paymentMethod,
@@ -534,8 +532,8 @@ export async function markWaterPaid(monthKey, personId, paymentMethod = "banque"
     if (!walletOk) return false;
   }
 
-  const { data, error } = await supabaseClient.from("utility_water_shares")
-    .update({ paid_at: new Date().toISOString() }).eq("id", s.id).select().single();
+  const { data, error } = await supabaseClient.from("eau_elec_part_eau")
+    .update({ date_paiement: new Date().toISOString() }).eq("id", s.id).select().single();
   if (error) { flash(getErrorMessage(error, "Erreur paiement eau."), true); return false; }
   Object.assign(s, data);
   flash("Paiement eau enregistré.");
