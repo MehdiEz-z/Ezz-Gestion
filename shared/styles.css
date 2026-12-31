@@ -823,7 +823,7 @@ body.read-only-mode #app [data-form] { display: none !important; }
 .utility-person-name {
   font-size: 13px;
   font-weight: 700;
-  text-align: right;
+  text-align: left;
   flex: 1;
   min-width: 0;
 }
