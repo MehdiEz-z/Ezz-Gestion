@@ -21,22 +21,16 @@ export async function activate() {
     setupEvents();
     eventsReady = true;
   }
-  render();
   if (!dataLoaded) {
     try {
-      await Promise.race([
-        fetchStateFromSupabase(),
-        new Promise((_, reject) => {
-          setTimeout(() => reject(new Error("Délai dépassé")), 15000);
-        }),
-      ]);
+      await fetchStateFromSupabase();
       dataLoaded = true;
     } catch (err) {
       console.error("eau-elec fetch", err);
       flash("Chargement eau/élec incomplet. Vérifiez le réseau ou exécutez supabase/eau-elec.sql.", true);
     }
-    render();
   }
+  render();
 }
 
 export { render };

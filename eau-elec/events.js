@@ -1,4 +1,3 @@
-/** Handlers clic / formulaires — ne pas confondre avec render.js */
 import { getActiveModule } from "../shared/router.js";
 import { ui, saveElecBillTotal, saveWaterMonth, saveElecMeters } from "./data.js";
 import { render } from "./render.js";
@@ -13,7 +12,8 @@ async function onClick(e) {
   if (getActiveModule() !== "eau-elec") return;
 
   if (e.target.classList && e.target.classList.contains("overlay")) {
-    if (e.target.dataset.overlayClose === "month") ui.monthPanelOpen = false;
+    const type = e.target.dataset.overlayClose;
+    if (type === "month") ui.monthPanelOpen = false;
     render();
     return;
   }
