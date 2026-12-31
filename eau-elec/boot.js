@@ -1,4 +1,4 @@
-import { activeMonthKey, EAU_START_MONTH } from "../shared/utils.js";
+import { activeMonthKey, EAU_START_MONTH, flash } from "../shared/utils.js";
 import { ui, fetchStateFromSupabase } from "./data.js";
 import { render } from "./render.js";
 import { setupEvents } from "./events.js";
@@ -21,11 +21,22 @@ export async function activate() {
     setupEvents();
     eventsReady = true;
   }
-  if (!dataLoaded) {
-    await fetchStateFromSupabase();
-    dataLoaded = true;
-  }
   render();
+  if (!dataLoaded) {
+    try {
+      await Promise.race([
+        fetchStateFromSupabase(),
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error("Délai dépassé")), 15000);
+        }),
+      ]);
+      dataLoaded = true;
+    } catch (err) {
+      console.error("eau-elec fetch", err);
+      flash("Chargement eau/élec incomplet. Vérifiez le réseau ou exécutez supabase/eau-elec.sql.", true);
+    }
+    render();
+  }
 }
 
 export { render };
