@@ -1,11 +1,11 @@
 import {
   state, ui,
   personName, getBill, elecReading, waterShare,
-  getPrevMeter, calcElecConso, isFirstEauMonth, previousMonthKey,
+  getPrevMeter, calcElecConso, isFirstEauMonth,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
-  activeMonthKey, esc, EAU_START_MONTH, monthChipLabel, monthLabel, monthsRangeFrom, money,
+  activeMonthKey, esc, EAU_START_MONTH, monthChipLabel, monthLabel, monthsRangeFrom, money, previousMonthKey,
 } from "../shared/utils.js";
 import { preserveScroll } from "../shared/ui-persist.js";
 
