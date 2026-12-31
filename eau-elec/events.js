@@ -71,12 +71,12 @@ async function onSubmit(e) {
     const type = form.dataset.form;
 
     if (type === "add-person") {
-      await addPerson(form.first_name.value, form.last_name.value, form.phone.value);
+      await addPerson(form.prenom.value, form.nom.value, form.telephone.value);
       form.reset();
       render();
     }
     else if (type === "edit-person") {
-      const ok = await updatePerson(form.dataset.personId, form.first_name.value, form.last_name.value, form.phone.value);
+      const ok = await updatePerson(form.dataset.personId, form.prenom.value, form.nom.value, form.telephone.value);
       if (ok) ui.modal = null;
       render();
     }
