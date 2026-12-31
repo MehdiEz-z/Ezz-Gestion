@@ -805,19 +805,27 @@ body.read-only-mode #app [data-form] { display: none !important; }
   color: var(--ink);
 }
 
-.utility-card-meta {
+.utility-person-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
-.utility-card-meta .utility-card-montant {
-  font-weight: 600;
+.utility-person-part {
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink);
+  flex-shrink: 0;
+}
+
+.utility-person-name {
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  flex: 1;
+  min-width: 0;
 }
 
 .utility-person-stack {
