@@ -12,11 +12,8 @@ export let state = {
 };
 
 export const ui = {
-  subTab: "synthese",
   viewedMonthKey: null,
   monthPanelOpen: false,
-  expanded: new Set(),
-  modal: null,
 };
 
 export function resetState() {
@@ -332,6 +329,7 @@ export async function saveElecBillTotal(monthKey, billTotal) {
     .eq("id", bill.id);
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture élec."), true); return false; }
   bill.montant_facture_elec = total;
+  await recalcElecShares(monthKey, true);
 
   flash("Facture électricité enregistrée.");
   return true;
@@ -431,7 +429,7 @@ async function recalcElecShares(monthKey, silent = false) {
 
 export async function saveElecMeters(monthKey, personneId, inp, silent = false) {
   if (!isAdmin) return false;
-  if (state.personnes.length === 0) { flash("Ajoutez des personnes dans le Référentiel.", true); return false; }
+  if (state.personnes.length === 0) { flash("Aucune personne en base (eau_elec_personne).", true); return false; }
 
   const bill = await ensureBill(monthKey);
   if (!bill) return false;
@@ -465,6 +463,38 @@ export async function saveElecMonth(monthKey, billTotal, personInputs) {
   return true;
 }
 
+async function upsertWaterPart(bill, personneId, amount) {
+  const existing = waterShare(bill.id, personneId);
+  const payload = {
+    facture_id: bill.id,
+    personne_id: personneId,
+    montant_part: amount,
+  };
+  if (existing) {
+    const { data, error } = await supabaseClient.from("eau_elec_part_eau")
+      .update(payload).eq("id", existing.id).select().single();
+    if (error) { flash(getErrorMessage(error, "Erreur part eau."), true); return false; }
+    Object.assign(existing, data);
+  } else {
+    const { data, error } = await supabaseClient.from("eau_elec_part_eau")
+      .insert(payload).select().single();
+    if (error) { flash(getErrorMessage(error, "Erreur part eau."), true); return false; }
+    state.partsEau.push(data);
+  }
+  return true;
+}
+
+async function syncWaterParts(monthKey) {
+  const bill = getBill(monthKey);
+  if (!bill?.montant_facture_eau || state.personnes.length === 0) return true;
+  const each = roundShare(calcWaterShare(bill.montant_facture_eau, state.personnes.length));
+  for (const p of state.personnes) {
+    const ok = await upsertWaterPart(bill, p.id, each);
+    if (!ok) return false;
+  }
+  return true;
+}
+
 export async function saveWaterMonth(monthKey, billTotal) {
   if (!isAdmin) return false;
 
@@ -479,6 +509,9 @@ export async function saveWaterMonth(monthKey, billTotal) {
     .eq("id", bill.id);
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture eau."), true); return false; }
   bill.montant_facture_eau = total;
+
+  const partsOk = await syncWaterParts(monthKey);
+  if (!partsOk) return false;
 
   flash("Facture eau enregistrée.");
   return true;
