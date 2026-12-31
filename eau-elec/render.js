@@ -22,19 +22,25 @@ function cardOpen(toggleKey) {
   return ui.expanded.has(toggleKey);
 }
 
-function renderMonthCardHead(title, titleColor, monthKey, status, toggleKey) {
+function renderMonthCardHead(title, titleColor, monthKey, status, toggleKey, billAmount) {
   const open = cardOpen(toggleKey);
   const badgeHtml = status.label === "Mois en cours"
     ? `<span class="badge ${status.cls}">${esc(status.label)}</span>`
     : "";
+  const montant = billAmount != null ? Number(billAmount) : 0;
   return `
-    <div class="card-head" data-action="toggle-card" data-key="${toggleKey}">
-      <div>
-        <div class="card-title" style="color:${titleColor}">${title}</div>
-        <div class="card-range">${monthLabel(monthKey)}</div>
-        ${badgeHtml}
+    <div class="card-head course-period-card-head" data-action="toggle-card" data-key="${toggleKey}">
+      <div class="course-period-top">
+        <div class="course-period-left">
+          <div class="card-title" style="color:${titleColor}">${title}</div>
+          <div class="utility-card-meta">
+            <span class="utility-card-montant">Montant : ${money(montant)} DH</span>
+            <span>${monthLabel(monthKey)}</span>
+          </div>
+          ${badgeHtml ? `<div class="course-period-badges">${badgeHtml}</div>` : ""}
+        </div>
+        <span class="chevron">${open ? "▲" : "▼"}</span>
       </div>
-      <span class="chevron">${open ? "▲" : "▼"}</span>
     </div>`;
 }
 
@@ -77,7 +83,7 @@ function renderElecPersonBlock(monthKey, p) {
       ${renderUtilityKvRow("Conso :", conso != null ? `${conso} kWh` : "—")}
       ${renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)}`;
   } else if (!isAdmin || billElec == null) {
-    body = `<div class="small-label">${billElec == null ? "Saisissez la facture ci-dessus." : "Relevé non saisi."}</div>`;
+    body = `<div class="small-label">${billElec == null ? "Saisissez le montant facture ci-dessous." : "Relevé non saisi."}</div>`;
   } else {
     body = `
       ${first
@@ -107,14 +113,9 @@ function renderElecCard(monthKey) {
   const elec = bill?.montant_facture_elec != null ? Number(bill.montant_facture_elec) : null;
   const status = monthElecStatus(monthKey);
 
-  let billBlock = "";
-  if (elec != null) {
-    billBlock = renderUtilityKvRow("Facture :", `${money(elec)} DH`, true);
-  } else if (isAdmin) {
-    billBlock = renderBillForm(monthKey, "save-elec-bill", "var(--month)");
-  } else {
-    billBlock = renderUtilityKvRow("Facture :", "—");
-  }
+  const billBlock = elec == null && isAdmin
+    ? renderBillForm(monthKey, "save-elec-bill", "var(--month)")
+    : "";
 
   const persons = state.personnes.length === 0
     ? `<div class="small-label">Personnes non chargées.</div>`
@@ -123,7 +124,7 @@ function renderElecCard(monthKey) {
   const key = "util:elec";
   return `
     <div class="card" style="border-color:var(--month)">
-      ${renderMonthCardHead("Électricité", "var(--month)", monthKey, status, key)}
+      ${renderMonthCardHead("Électricité", "var(--month)", monthKey, status, key, elec)}
       <div class="card-body ${cardOpen(key) ? "open" : ""}">
         ${billBlock}
         ${persons}
@@ -142,7 +143,7 @@ function renderWaterPersonBlock(monthKey, p) {
       <div class="reimb-title" style="color:var(--week)">${esc(personName(p))}</div>
       ${waterTotal
     ? renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)
-    : `<div class="small-label">Saisissez la facture ci-dessus.</div>`}
+    : `<div class="small-label">Saisissez le montant facture ci-dessous.</div>`}
     </div>`;
 }
 
@@ -151,14 +152,9 @@ function renderWaterCard(monthKey) {
   const water = bill?.montant_facture_eau != null ? Number(bill.montant_facture_eau) : null;
   const status = monthWaterStatus(monthKey);
 
-  let billBlock = "";
-  if (water != null) {
-    billBlock = renderUtilityKvRow("Facture :", `${money(water)} DH`, true);
-  } else if (isAdmin) {
-    billBlock = renderBillForm(monthKey, "save-water-bill", "var(--week)");
-  } else {
-    billBlock = renderUtilityKvRow("Facture :", "—");
-  }
+  const billBlock = water == null && isAdmin
+    ? renderBillForm(monthKey, "save-water-bill", "var(--week)")
+    : "";
 
   const persons = state.personnes.length === 0
     ? ""
@@ -167,7 +163,7 @@ function renderWaterCard(monthKey) {
   const key = "util:eau";
   return `
     <div class="card" style="border-color:var(--week)">
-      ${renderMonthCardHead("Eau", "var(--week)", monthKey, status, key)}
+      ${renderMonthCardHead("Eau", "var(--week)", monthKey, status, key, water)}
       <div class="card-body ${cardOpen(key) ? "open" : ""}">
         ${billBlock}
         ${persons}
