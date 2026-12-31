@@ -1,16 +1,14 @@
 import {
   state, ui,
-  personName, getBill, elecReading, waterShare,
-  getPrevMeter, isFirstEauMonth, isPrevMonthElecComplete, hasElecSharesCalculated, calcElecConso,
-  monthElecStats, monthWaterStats, personRecap, personGlobalSummary,
-  recapBadge, hasUtilityAppOwner,
+  personName, getBill, personGlobalSummary,
+  hasUtilityAppOwner,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
   activeMonthKey, esc, EAU_START_MONTH, monthChipLabel, monthLabel,
-  monthsRangeFrom, money, previousMonthKey,
+  monthsRangeFrom, money,
 } from "../shared/utils.js";
-import { getOwnerUtilityPaymentMethod, preserveScroll } from "../shared/ui-persist.js";
+import { preserveScroll } from "../shared/ui-persist.js";
 
 function renderDualProgress(paid, total, paidElec, paidWater) {
   const pct = total > 0 ? Math.min(100, (paid / total) * 100) : 0;
@@ -63,10 +61,10 @@ function renderPersonSummaryCard(p) {
 }
 
 function renderSyntheseTab() {
-  if (state.persons.length === 0) {
+  if (state.personnes.length === 0) {
     return `<div class="small-label">Ajoutez des personnes dans le Référentiel.</div>`;
   }
-  return `<div class="stack">${state.persons.map(renderPersonSummaryCard).join("")}</div>`;
+  return `<div class="stack">${state.personnes.map(renderPersonSummaryCard).join("")}</div>`;
 }
 
 function renderPersonRow(p) {
@@ -74,8 +72,8 @@ function renderPersonRow(p) {
   return `
     <li class="list-item">
       <div>
-        <div class="list-item-name">${esc(personName(p))}${p.is_app_owner ? ` <span class="badge badge-current">Propriétaire</span>` : ""}</div>
-        <div class="small-label">${esc(p.phone || "—")}</div>
+        <div class="list-item-name">${esc(personName(p))}${p.proprietaire_app ? ` <span class="badge badge-current">Propriétaire</span>` : ""}</div>
+        <div class="small-label">${esc(p.telephone || "—")}</div>
       </div>
       <div class="list-item-right">
         ${showSetOwner ? `<button class="icon-btn" data-action="set-app-owner" data-person-id="${p.id}" title="Définir propriétaire app">👤</button>` : ""}
@@ -88,13 +86,13 @@ function renderReferentielTab() {
   const listOpen = ui.expanded.has("ref:persons");
   const addForm = `
     <form class="form-col" data-form="add-person">
-      <input class="field" name="first_name" placeholder="Prénom" required />
-      <input class="field" name="last_name" placeholder="Nom" required />
-      <input class="field" name="phone" placeholder="Numéro de téléphone" />
+      <input class="field" name="prenom" placeholder="Prénom" required />
+      <input class="field" name="nom" placeholder="Nom" required />
+      <input class="field" name="telephone" placeholder="Numéro de téléphone" />
       <button type="submit" class="btn-primary">Ajouter la personne</button>
     </form>`;
 
-  const ownerHint = isAdmin && state.persons.length > 1 && !hasUtilityAppOwner()
+  const ownerHint = isAdmin && state.personnes.length > 1 && !hasUtilityAppOwner()
     ? `<div class="small-label">Définissez le propriétaire de l'app avec 👤 (une seule fois).</div>`
     : "";
 
@@ -106,22 +104,17 @@ function renderReferentielTab() {
         <div class="card-head" data-action="toggle-card" data-key="ref:persons">
           <div class="card-title" style="color:var(--month)">Personnes</div>
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${state.persons.length} personne${state.persons.length > 1 ? "s" : ""}</div>
+            <div class="card-preview">${state.personnes.length} personne${state.personnes.length > 1 ? "s" : ""}</div>
             <span class="chevron">${listOpen ? "▲" : "▼"}</span>
           </div>
         </div>
         <div class="card-body ${listOpen ? "open" : ""}">
-          ${state.persons.length === 0
+          ${state.personnes.length === 0
             ? `<div class="small-label">Aucune personne.</div>`
-            : `<ul class="list">${state.persons.map(renderPersonRow).join("")}</ul>`}
+            : `<ul class="list">${state.personnes.map(renderPersonRow).join("")}</ul>`}
         </div>
       </div>
     </div>`;
-}
-
-function meterPeriodLabels(monthKey) {
-  const prevKey = previousMonthKey(monthKey);
-  return { prev: monthLabel(prevKey), curr: monthLabel(monthKey) };
 }
 
 function renderUtilityKvRow(label, value, bold = false) {
@@ -132,217 +125,59 @@ function renderUtilityKvRow(label, value, bold = false) {
     </div>`;
 }
 
-function renderElecMeterLines(monthKey, prev, curr, labels) {
-  if (prev == null && curr == null) return "";
-  const lines = [];
-  if (prev != null) lines.push(renderUtilityKvRow(`${labels.prev} :`, `${prev} kWh`));
-  if (curr != null) lines.push(renderUtilityKvRow(`${labels.curr} :`, `${curr} kWh`));
-  return lines.join("");
-}
-
-function renderElecPersonBlock(monthKey, p, bill) {
-  const reading = bill ? elecReading(bill.id, p.id) : null;
-  const isPaid = !!(reading && reading.paid_at);
-  const hasMeters = !!(reading && reading.curr_meter != null);
-  const labels = meterPeriodLabels(monthKey);
-  const prev = hasMeters ? Number(reading.prev_meter) : getPrevMeter(monthKey, p.id);
-  const curr = hasMeters ? Number(reading.curr_meter) : null;
-  const share = reading ? Number(reading.share_amount) : 0;
-  const canEdit = isAdmin && !isPaid;
-  const showPrevInput = isFirstEauMonth(monthKey);
-  const prevReady = isFirstEauMonth(monthKey) || prev != null;
-  const sharesReady = hasElecSharesCalculated(monthKey);
-
-  const meterLines = hasMeters
-    ? renderElecMeterLines(monthKey, prev, curr, labels)
-    : (!showPrevInput && prev != null ? renderUtilityKvRow(`${labels.prev} :`, `${prev} kWh`) : "");
-
-  const consoLine = hasMeters && prev != null && curr != null
-    ? renderUtilityKvRow("Conso :", `${calcElecConso(prev, curr)} kWh`)
-    : "";
-
-  const meterForm = !hasMeters && canEdit && prevReady ? `
-    <form class="form-col utility-meter-col" data-form="save-elec-meters" data-month-key="${monthKey}" data-person-id="${p.id}">
-      ${showPrevInput ? `<input class="field" name="prev_meter" type="number" min="0" step="1" placeholder="${esc(labels.prev)}" value="" required />` : ""}
-      <input class="field" name="curr_meter" type="number" min="0" step="1" placeholder="${esc(labels.curr)}" value="" required />
-      <button type="submit" class="btn-small" style="background:var(--month)">Enregistrer</button>
-    </form>` : "";
-
-  const partLine = sharesReady && share > 0
-    ? renderUtilityKvRow("Part :", `${money(share)} DH`, true)
-    : "";
-
-  const payBtn = hasMeters && sharesReady && share > 0 && canEdit
-    ? `<button type="button" class="btn-small" style="background:var(--month);margin-top:6px;width:100%" data-action="pay-elec" data-month-key="${monthKey}" data-person-id="${p.id}">Payer</button>${
-      p.is_app_owner && getOwnerUtilityPaymentMethod()
-        ? `<button type="button" class="btn-link small-label" style="margin-top:4px;width:100%" data-action="pay-elec" data-choose-pm="1" data-month-key="${monthKey}" data-person-id="${p.id}">Changer carte / espèces</button>`
-        : ""
-    }`
-    : "";
-
-  const paidBadge = isPaid ? `<span class="badge badge-current" style="margin-top:6px">Payé</span>` : "";
-
-  return `
-    <div class="reimb-block" style="border-color:var(--month)">
-      <div class="reimb-title" style="color:var(--month)">${esc(personName(p))}</div>
-      ${meterLines}
-      ${consoLine}
-      ${meterForm}
-      ${partLine}
-      ${isPaid ? paidBadge : payBtn}
-    </div>`;
-}
-
-function renderWaterPersonBlock(monthKey, p, bill) {
-  const shareRow = bill ? waterShare(bill.id, p.id) : null;
-  const isPaid = !!(shareRow && shareRow.paid_at);
-  const hasBill = bill?.water_bill_total != null;
-  const share = hasBill && shareRow && shareRow.share_amount != null ? Number(shareRow.share_amount) : 0;
-  const canEdit = isAdmin && !isPaid;
-
-  const partLine = renderUtilityKvRow("Part :", `${money(share)} DH`, true);
-
-  const payBtn = hasBill && shareRow && canEdit
-    ? `<button type="button" class="btn-small" style="background:var(--week);margin-top:6px;width:100%" data-action="pay-water" data-month-key="${monthKey}" data-person-id="${p.id}">Payer</button>${
-      p.is_app_owner && getOwnerUtilityPaymentMethod()
-        ? `<button type="button" class="btn-link small-label" style="margin-top:4px;width:100%" data-action="pay-water" data-choose-pm="1" data-month-key="${monthKey}" data-person-id="${p.id}">Changer carte / espèces</button>`
-        : ""
-    }`
-    : "";
-
-  const paidBadge = isPaid ? `<span class="badge badge-current" style="margin-top:6px">Payé</span>` : "";
-
-  return `
-    <div class="reimb-block" style="border-color:var(--week)">
-      <div class="reimb-title" style="color:var(--week)">${esc(personName(p))}</div>
-      ${partLine}
-      ${isPaid ? paidBadge : payBtn}
-    </div>`;
-}
-
-function renderUtilityCardHead(title, colorVar, monthKey, stats, open, canToggle = true) {
-  const isCurrentMonth = monthKey === activeMonthKey();
-  return `
-    <div class="card-head" data-action="${canToggle ? "toggle-card" : ""}" data-key="${open.key}">
-      <div>
-        <div class="card-title" style="color:${colorVar}">${title}</div>
-        <div class="card-range">${monthLabel(monthKey)}</div>
-        ${isCurrentMonth ? `<span class="badge badge-current">Mois en cours</span>` : ""}
-      </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <div class="card-preview">
-          À payer : ${money(stats.total)} DH
-          <br><span class="small-label success">Payé : ${money(stats.paid)} DH</span>
-        </div>
-        ${canToggle ? `<span class="chevron">${open.isOpen ? "▲" : "▼"}</span>` : ""}
-      </div>
-    </div>`;
-}
-
-function renderBillForm(monthKey, billTotal, formName, colorVar) {
-  if (billTotal != null || !isAdmin) return "";
-  return `
-    <form class="inline-form" data-form="${formName}" data-month-key="${monthKey}" style="margin-bottom:12px">
-      <input class="field" name="bill_total" type="number" min="0" step="0.01" placeholder="Montant facture" required />
-      <button type="submit" class="btn-check" style="background:${colorVar}" title="Enregistrer">✓</button>
-    </form>`;
-}
-
-function renderElecCard(monthKey) {
-  const key = "elec:" + monthKey;
-  const open = ui.expanded.has(key);
-  const bill = getBill(monthKey);
-  const stats = monthElecStats(monthKey);
-  const prevComplete = isPrevMonthElecComplete(monthKey);
-  const prevKey = previousMonthKey(monthKey);
-
-  if (!prevComplete) {
+function renderBillLine(monthKey, label, total, formName, colorVar) {
+  if (total != null) {
     return `
-      <div class="card" style="border-color:var(--month)">
-        ${renderUtilityCardHead("Électricité", "var(--month)", monthKey, stats, { key, isOpen: false }, false)}
-        <div style="padding:0 16px 16px" class="small-label">Complétez d'abord le mois ${monthLabel(prevKey)}.</div>
+      <div style="margin-bottom:16px">
+        <div class="small-label" style="margin-bottom:6px;color:${colorVar}">${label}</div>
+        ${renderUtilityKvRow("Facture :", `${money(total)} DH`, true)}
       </div>`;
   }
-
-  const openBody = state.persons.length === 0
-    ? `<div class="small-label">Ajoutez des personnes dans le Référentiel.</div>`
-    : `
-      ${renderBillForm(monthKey, bill?.elec_bill_total, "save-elec-bill", "var(--month)")}
-      <div class="reimb-grid">
-        ${state.persons.map(p => renderElecPersonBlock(monthKey, p, bill)).join("")}
-      </div>`;
-
-  return `
-    <div class="card" style="border-color:var(--month)">
-      ${renderUtilityCardHead("Électricité", "var(--month)", monthKey, stats, { key, isOpen: open })}
-      <div class="card-body ${open ? "open" : ""}">${openBody}</div>
-    </div>`;
-}
-
-function renderWaterCard(monthKey) {
-  const key = "water:" + monthKey;
-  const open = ui.expanded.has(key);
-  const bill = getBill(monthKey);
-  const stats = monthWaterStats(monthKey);
-
-  const openBody = state.persons.length === 0
-    ? `<div class="small-label">Ajoutez des personnes dans le Référentiel.</div>`
-    : `
-      ${renderBillForm(monthKey, bill?.water_bill_total, "save-water-bill", "var(--week)")}
-      <div class="reimb-grid">
-        ${state.persons.map(p => renderWaterPersonBlock(monthKey, p, bill)).join("")}
-      </div>`;
-
-  return `
-    <div class="card" style="border-color:var(--week)">
-      ${renderUtilityCardHead("Eau", "var(--week)", monthKey, stats, { key, isOpen: open })}
-      <div class="card-body ${open ? "open" : ""}">${openBody}</div>
-    </div>`;
-}
-
-function renderRecapCard(monthKey) {
-  const key = "recap:" + monthKey;
-  const open = ui.expanded.has(key);
-
-  const rows = state.persons.map(p => {
-    const r = personRecap(monthKey, p.id);
-    const badge = recapBadge(r);
+  if (!isAdmin) {
     return `
-      <li class="list-item utility-recap-row">
-        <div class="utility-recap-inner">
-          <div class="utility-recap-head">
-            <div class="list-item-name">${esc(personName(p))}</div>
-            <span class="badge ${badge.cls}">${badge.label}</span>
-          </div>
-          ${renderUtilityKvRow("Électricité :", `${money(r.elec)} DH`)}
-          ${renderUtilityKvRow("Eau :", `${money(r.water)} DH`)}
-          ${renderUtilityKvRow("Total :", `${money(r.total)} DH`, true)}
-        </div>
-      </li>`;
-  }).join("");
+      <div style="margin-bottom:16px">
+        <div class="small-label" style="margin-bottom:6px;color:${colorVar}">${label}</div>
+        ${renderUtilityKvRow("Facture :", "—")}
+      </div>`;
+  }
+  return `
+    <div style="margin-bottom:12px">
+      <div class="small-label" style="margin-bottom:6px;color:${colorVar}">${label}</div>
+      <form class="inline-form" data-form="${formName}" data-month-key="${monthKey}">
+        <input class="field" name="bill_total" type="number" min="0" step="0.01" placeholder="Montant facture" required />
+        <button type="submit" class="btn-check" style="background:${colorVar}" title="Enregistrer">✓</button>
+      </form>
+    </div>`;
+}
+
+function renderEauElecFacturesCard(monthKey) {
+  const bill = getBill(monthKey);
+  const isCurrentMonth = monthKey === activeMonthKey();
+  const elec = bill?.montant_facture_elec != null ? Number(bill.montant_facture_elec) : null;
+  const water = bill?.montant_facture_eau != null ? Number(bill.montant_facture_eau) : null;
+  const totalFactures = (elec ?? 0) + (water ?? 0);
 
   return `
-    <div class="card">
-      <div class="card-head" data-action="toggle-card" data-key="${key}">
-        <div class="card-title">Récapitulatif</div>
-        <span class="chevron">${open ? "▲" : "▼"}</span>
+    <div class="card" style="border-color:var(--ink)">
+      <div class="card-head">
+        <div>
+          <div class="card-title" style="font-size:18px;color:var(--ink)">Eau &amp; Electricité</div>
+          <div class="card-range">${monthLabel(monthKey)}</div>
+          ${isCurrentMonth ? `<span class="badge badge-current">Mois en cours</span>` : ""}
+        </div>
+        <div class="card-preview" style="text-align:right">
+          Total : ${money(totalFactures)} DH
+        </div>
       </div>
-      <div class="card-body ${open ? "open" : ""}">
-        ${state.persons.length === 0
-          ? `<div class="small-label">Aucune personne.</div>`
-          : `<ul class="list">${rows}</ul>`}
+      <div class="card-body open">
+        ${renderBillLine(monthKey, "Électricité", elec, "save-elec-bill", "var(--month)")}
+        ${renderBillLine(monthKey, "Eau", water, "save-water-bill", "var(--week)")}
       </div>
     </div>`;
 }
 
 function renderFacturesTab() {
-  const mk = ui.viewedMonthKey;
-  return `
-    <div class="stack">
-      ${renderElecCard(mk)}
-      ${renderWaterCard(mk)}
-      ${renderRecapCard(mk)}
-    </div>`;
+  return `<div class="stack">${renderEauElecFacturesCard(ui.viewedMonthKey)}</div>`;
 }
 
 function renderMonthPanel() {
@@ -365,43 +200,19 @@ function renderMonthPanel() {
     </div>`;
 }
 
-function renderPaymentMethodPicker(selected = "banque") {
-  const pm = selected === "especes" ? "especes" : "banque";
-  return `
-    <div class="small-label">Paiement</div>
-    <div class="segment-row">
-      <button type="button" class="segment ${pm === "banque" ? "active-month" : ""}" data-action="pick-payment-method" data-value="banque">Carte</button>
-      <button type="button" class="segment ${pm === "especes" ? "active-week" : ""}" data-action="pick-payment-method" data-value="especes">Espèces</button>
-    </div>
-    <input type="hidden" name="payment_method" value="${pm}" />`;
-}
-
 function renderModal() {
   const m = ui.modal;
-  if (m.type === "utility-pay") {
-    const label = m.utility === "water" ? "eau" : "électricité";
-    return `
-      <div class="overlay" data-overlay-close="modal">
-        <div class="sheet">
-          <div class="sheet-title">Payer ${label} <button class="close-btn" data-action="close-modal">✕</button></div>
-          <form class="form-col" data-form="confirm-utility-pay" data-month-key="${m.monthKey}" data-person-id="${m.personId}" data-utility="${m.utility}">
-            ${renderPaymentMethodPicker(getOwnerUtilityPaymentMethod() || "banque")}
-            <button type="submit" class="btn-primary">Confirmer le paiement</button>
-          </form>
-        </div>
-      </div>`;
-  }
   if (m.type === "edit-person") {
-    const p = state.persons.find(x => x.id === m.personId);
+    const p = state.personnes.find(x => x.id === m.personId);
     if (!p) return "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier la personne <button class="close-btn" data-action="close-modal">✕</button></div>
           <form class="form-col" data-form="edit-person" data-person-id="${p.id}">
-            <input class="field" name="first_name" placeholder="Prénom" value="${esc(p.first_name)}" required />
-            <input class="field" name="last_name" placeholder="Nom" value="${esc(p.last_name)}" required />
-            <input class="field" name="phone" placeholder="Numéro de téléphone" value="${esc(p.phone || "")}" />
+            <input class="field" name="prenom" placeholder="Prénom" value="${esc(p.prenom)}" required />
+            <input class="field" name="nom" placeholder="Nom" value="${esc(p.nom)}" required />
+            <input class="field" name="telephone" placeholder="Numéro de téléphone" value="${esc(p.telephone || "")}" />
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>

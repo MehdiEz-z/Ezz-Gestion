@@ -48,14 +48,3 @@ export function preserveScroll(renderFn) {
   });
 }
 
-const OWNER_UTIL_PM_KEY = "ezz-util-owner-pm";
-
-export function getOwnerUtilityPaymentMethod() {
-  const v = sessionStorage.getItem(OWNER_UTIL_PM_KEY);
-  if (v === "especes" || v === "banque") return v;
-  return null;
-}
-
-export function setOwnerUtilityPaymentMethod(pm) {
-  sessionStorage.setItem(OWNER_UTIL_PM_KEY, pm === "especes" ? "especes" : "banque");
-}
