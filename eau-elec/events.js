@@ -1,12 +1,10 @@
-import { dismissModal, saveSubTab } from "../shared/ui-persist.js";
 import { getActiveModule } from "../shared/router.js";
 import {
   ui,
-  addPerson, updatePerson, setPersonAppOwner,
-  saveElecBillTotal, saveWaterMonth,
+  saveElecBillTotal, saveWaterMonth, saveElecMeters,
 } from "./data.js";
 import { render } from "./render.js";
-import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
+import { guardFormSubmit } from "../shared/submit-busy.js";
 
 export function setupEvents() {
   document.addEventListener("click", onClick);
@@ -17,9 +15,7 @@ async function onClick(e) {
   if (getActiveModule() !== "eau-elec") return;
 
   if (e.target.classList && e.target.classList.contains("overlay")) {
-    const type = e.target.dataset.overlayClose;
-    if (type === "month") ui.monthPanelOpen = false;
-    else if (type === "modal") dismissModal(ui);
+    if (e.target.dataset.overlayClose === "month") ui.monthPanelOpen = false;
     render();
     return;
   }
@@ -28,37 +24,13 @@ async function onClick(e) {
   if (!target) return;
   const action = target.dataset.action;
 
-  if (action === "set-subtab") {
-    ui.subTab = target.dataset.tab;
-    saveSubTab("eau-elec", ui.subTab);
-    render();
-  }
-  else if (action === "open-month-panel") { ui.monthPanelOpen = true; render(); }
+  if (action === "open-month-panel") { ui.monthPanelOpen = true; render(); }
   else if (action === "close-month-panel") { ui.monthPanelOpen = false; render(); }
   else if (action === "select-month") {
     ui.viewedMonthKey = target.dataset.month;
     ui.monthPanelOpen = false;
-    ui.subTab = "factures";
-    saveSubTab("eau-elec", ui.subTab);
     render();
   }
-  else if (action === "toggle-card") {
-    const key = target.dataset.key;
-    if (ui.expanded.has(key)) ui.expanded.delete(key);
-    else ui.expanded.add(key);
-    render();
-  }
-  else if (action === "open-edit-person") {
-    ui.modal = { type: "edit-person", personId: target.dataset.personId };
-    render();
-  }
-  else if (action === "set-app-owner") {
-    await guardAction(target, async () => {
-      await setPersonAppOwner(target.dataset.personId);
-      render();
-    });
-  }
-  else if (action === "close-modal") { dismissModal(ui); render(); }
 }
 
 async function onSubmit(e) {
@@ -70,22 +42,18 @@ async function onSubmit(e) {
   await guardFormSubmit(form, async () => {
     const type = form.dataset.form;
 
-    if (type === "add-person") {
-      await addPerson(form.prenom.value, form.nom.value, form.telephone.value);
-      form.reset();
-      render();
-    }
-    else if (type === "edit-person") {
-      const ok = await updatePerson(form.dataset.personId, form.prenom.value, form.nom.value, form.telephone.value);
-      if (ok) ui.modal = null;
-      render();
-    }
-    else if (type === "save-elec-bill") {
+    if (type === "save-elec-bill") {
       await saveElecBillTotal(form.dataset.monthKey, form.bill_total.value);
       render();
     }
     else if (type === "save-water-bill") {
       await saveWaterMonth(form.dataset.monthKey, form.bill_total.value);
+      render();
+    }
+    else if (type === "save-elec-meter") {
+      const inp = { currMeter: form.curr_meter.value };
+      if (form.prev_meter) inp.prevMeter = form.prev_meter.value;
+      await saveElecMeters(form.dataset.monthKey, form.dataset.personId, inp);
       render();
     }
   });
