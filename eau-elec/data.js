@@ -1,6 +1,5 @@
 import { supabaseClient } from "../shared/supabase.js";
 import { isAdmin, currentUser } from "../shared/auth.js";
-import { loadWalletData, syncUtilityPayment, setAppOwner } from "../shared/wallet.js";
 import {
   flash, getErrorMessage, normalizeName, EAU_START_MONTH, previousMonthKey, activeMonthKey, monthLabel, roundShare,
 } from "../shared/utils.js";
@@ -311,8 +310,11 @@ export async function updatePerson(personneId, prenom, nom, telephone) {
 
 export async function setPersonAppOwner(personneId) {
   if (!isAdmin) return false;
-  const ok = await setAppOwner(personneId);
-  if (!ok) return false;
+  await supabaseClient.from("eau_elec_personne").update({ proprietaire_app: false }).eq("proprietaire_app", true);
+  const { error } = await supabaseClient.from("eau_elec_personne")
+    .update({ proprietaire_app: true }).eq("id", personneId);
+  if (error) { flash(getErrorMessage(error, "Erreur propriétaire."), true); return false; }
+  flash("Propriétaire enregistré.");
   state.personnes.forEach(p => { p.proprietaire_app = p.id === personneId; });
   return true;
 }
@@ -479,64 +481,6 @@ export async function saveWaterMonth(monthKey, billTotal) {
   bill.montant_facture_eau = total;
 
   flash("Facture eau enregistrée.");
-  return true;
-}
-
-export async function markElecPaid(monthKey, personneId, paymentMethod = "banque") {
-  if (!isAdmin) return false;
-  const bill = getBill(monthKey);
-  const r = bill ? elecReading(bill.id, personneId) : null;
-  if (!r) { flash("Aucune part électricité à payer.", true); return false; }
-  if (r.date_paiement) return true;
-
-  const p = state.personnes.find(x => x.id === personneId);
-  if (p?.proprietaire_app) {
-    await loadWalletData();
-    const walletOk = await syncUtilityPayment({
-      monthKey,
-      personName: personName(p),
-      amount: Number(r.montant_part),
-      sourceType: "elec_pay",
-      refKey: `elec:${r.id}`,
-      paymentMethod,
-    });
-    if (!walletOk) return false;
-  }
-
-  const { data, error } = await supabaseClient.from("eau_elec_releve_elec")
-    .update({ date_paiement: new Date().toISOString() }).eq("id", r.id).select().single();
-  if (error) { flash(getErrorMessage(error, "Erreur paiement électricité."), true); return false; }
-  Object.assign(r, data);
-  flash("Paiement électricité enregistré.");
-  return true;
-}
-
-export async function markWaterPaid(monthKey, personneId, paymentMethod = "banque") {
-  if (!isAdmin) return false;
-  const bill = getBill(monthKey);
-  const s = bill ? waterShare(bill.id, personneId) : null;
-  if (!s) { flash("Aucune part eau à payer.", true); return false; }
-  if (s.date_paiement) return true;
-
-  const p = state.personnes.find(x => x.id === personneId);
-  if (p?.proprietaire_app) {
-    await loadWalletData();
-    const walletOk = await syncUtilityPayment({
-      monthKey,
-      personName: personName(p),
-      amount: Number(s.montant_part),
-      sourceType: "water_pay",
-      refKey: `water:${s.id}`,
-      paymentMethod,
-    });
-    if (!walletOk) return false;
-  }
-
-  const { data, error } = await supabaseClient.from("eau_elec_part_eau")
-    .update({ date_paiement: new Date().toISOString() }).eq("id", s.id).select().single();
-  if (error) { flash(getErrorMessage(error, "Erreur paiement eau."), true); return false; }
-  Object.assign(s, data);
-  flash("Paiement eau enregistré.");
   return true;
 }
 
