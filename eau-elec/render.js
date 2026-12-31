@@ -61,10 +61,10 @@ function renderPersonSummaryCard(p) {
 }
 
 function renderSyntheseTab() {
-  if (state.persons.length === 0) {
+  if (state.personnes.length === 0) {
     return `<div class="small-label">Ajoutez des personnes dans le Référentiel.</div>`;
   }
-  return `<div class="stack">${state.persons.map(renderPersonSummaryCard).join("")}</div>`;
+  return `<div class="stack">${state.personnes.map(renderPersonSummaryCard).join("")}</div>`;
 }
 
 function renderPersonRow(p) {
@@ -72,8 +72,8 @@ function renderPersonRow(p) {
   return `
     <li class="list-item">
       <div>
-        <div class="list-item-name">${esc(personName(p))}${p.is_app_owner ? ` <span class="badge badge-current">Propriétaire</span>` : ""}</div>
-        <div class="small-label">${esc(p.phone || "—")}</div>
+        <div class="list-item-name">${esc(personName(p))}${p.proprietaire_app ? ` <span class="badge badge-current">Propriétaire</span>` : ""}</div>
+        <div class="small-label">${esc(p.telephone || "—")}</div>
       </div>
       <div class="list-item-right">
         ${showSetOwner ? `<button class="icon-btn" data-action="set-app-owner" data-person-id="${p.id}" title="Définir propriétaire app">👤</button>` : ""}
@@ -86,13 +86,13 @@ function renderReferentielTab() {
   const listOpen = ui.expanded.has("ref:persons");
   const addForm = `
     <form class="form-col" data-form="add-person">
-      <input class="field" name="first_name" placeholder="Prénom" required />
-      <input class="field" name="last_name" placeholder="Nom" required />
-      <input class="field" name="phone" placeholder="Numéro de téléphone" />
+      <input class="field" name="prenom" placeholder="Prénom" required />
+      <input class="field" name="nom" placeholder="Nom" required />
+      <input class="field" name="telephone" placeholder="Numéro de téléphone" />
       <button type="submit" class="btn-primary">Ajouter la personne</button>
     </form>`;
 
-  const ownerHint = isAdmin && state.persons.length > 1 && !hasUtilityAppOwner()
+  const ownerHint = isAdmin && state.personnes.length > 1 && !hasUtilityAppOwner()
     ? `<div class="small-label">Définissez le propriétaire de l'app avec 👤 (une seule fois).</div>`
     : "";
 
@@ -104,14 +104,14 @@ function renderReferentielTab() {
         <div class="card-head" data-action="toggle-card" data-key="ref:persons">
           <div class="card-title" style="color:var(--month)">Personnes</div>
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="card-preview">${state.persons.length} personne${state.persons.length > 1 ? "s" : ""}</div>
+            <div class="card-preview">${state.personnes.length} personne${state.personnes.length > 1 ? "s" : ""}</div>
             <span class="chevron">${listOpen ? "▲" : "▼"}</span>
           </div>
         </div>
         <div class="card-body ${listOpen ? "open" : ""}">
-          ${state.persons.length === 0
+          ${state.personnes.length === 0
             ? `<div class="small-label">Aucune personne.</div>`
-            : `<ul class="list">${state.persons.map(renderPersonRow).join("")}</ul>`}
+            : `<ul class="list">${state.personnes.map(renderPersonRow).join("")}</ul>`}
         </div>
       </div>
     </div>`;
@@ -153,8 +153,8 @@ function renderBillLine(monthKey, label, total, formName, colorVar) {
 function renderEauElecFacturesCard(monthKey) {
   const bill = getBill(monthKey);
   const isCurrentMonth = monthKey === activeMonthKey();
-  const elec = bill?.elec_bill_total != null ? Number(bill.elec_bill_total) : null;
-  const water = bill?.water_bill_total != null ? Number(bill.water_bill_total) : null;
+  const elec = bill?.montant_facture_elec != null ? Number(bill.montant_facture_elec) : null;
+  const water = bill?.montant_facture_eau != null ? Number(bill.montant_facture_eau) : null;
   const totalFactures = (elec ?? 0) + (water ?? 0);
 
   return `
@@ -203,16 +203,16 @@ function renderMonthPanel() {
 function renderModal() {
   const m = ui.modal;
   if (m.type === "edit-person") {
-    const p = state.persons.find(x => x.id === m.personId);
+    const p = state.personnes.find(x => x.id === m.personId);
     if (!p) return "";
     return `
       <div class="overlay" data-overlay-close="modal">
         <div class="sheet">
           <div class="sheet-title">Modifier la personne <button class="close-btn" data-action="close-modal">✕</button></div>
           <form class="form-col" data-form="edit-person" data-person-id="${p.id}">
-            <input class="field" name="first_name" placeholder="Prénom" value="${esc(p.first_name)}" required />
-            <input class="field" name="last_name" placeholder="Nom" value="${esc(p.last_name)}" required />
-            <input class="field" name="phone" placeholder="Numéro de téléphone" value="${esc(p.phone || "")}" />
+            <input class="field" name="prenom" placeholder="Prénom" value="${esc(p.prenom)}" required />
+            <input class="field" name="nom" placeholder="Nom" value="${esc(p.nom)}" required />
+            <input class="field" name="telephone" placeholder="Numéro de téléphone" value="${esc(p.telephone || "")}" />
             <button type="submit" class="btn-primary">Enregistrer</button>
           </form>
         </div>
