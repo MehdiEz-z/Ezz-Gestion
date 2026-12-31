@@ -4,6 +4,8 @@ import {
   flash, getErrorMessage, normalizeName, EAU_START_MONTH, previousMonthKey, activeMonthKey, monthLabel, roundShare,
 } from "../shared/utils.js";
 
+export { previousMonthKey, monthLabel, activeMonthKey, EAU_START_MONTH };
+
 export let state = {
   personnes: [],
   factures: [],
