@@ -13,12 +13,10 @@ export let state = {
   partsEau: [],
 };
 
-const DEFAULT_EXPANDED = ["util:elec", "util:eau", "util:recap"];
-
 export const ui = {
   viewedMonthKey: null,
   monthPanelOpen: false,
-  expanded: new Set(DEFAULT_EXPANDED),
+  expanded: new Set(),
 };
 
 export function resetState() {
