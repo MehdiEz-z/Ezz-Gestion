@@ -33,14 +33,25 @@ function renderMonthCardHead(title, titleColor, monthKey, status, toggleKey, bil
       <div class="course-period-top">
         <div class="course-period-left">
           <div class="card-title" style="color:${titleColor}">${title}</div>
-          <div class="utility-card-meta">
-            <span class="utility-card-montant">Montant : ${money(montant)} DH</span>
-            <span>${monthLabel(monthKey)}</span>
-          </div>
+          <div class="card-range">${monthLabel(monthKey)}</div>
           ${badgeHtml ? `<div class="course-period-badges">${badgeHtml}</div>` : ""}
         </div>
-        <span class="chevron">${open ? "▲" : "▼"}</span>
+        <div class="course-period-preview-wrap">
+          <div class="card-preview">Montant : ${money(montant)} DH</div>
+          <span class="chevron">${open ? "▲" : "▼"}</span>
+        </div>
       </div>
+    </div>`;
+}
+
+function renderPersonHead(name, partDh, titleColor) {
+  const partHtml = partDh != null
+    ? `<span class="utility-person-part">${money(partDh)} DH</span>`
+    : `<span class="utility-person-part"></span>`;
+  return `
+    <div class="utility-person-head">
+      ${partHtml}
+      <span class="utility-person-name" style="color:${titleColor}">${esc(name)}</span>
     </div>`;
 }
 
@@ -70,7 +81,7 @@ function renderElecPersonBlock(monthKey, p) {
   const currKnown = r?.releve_courant != null ? Number(r.releve_courant) : null;
   const first = isFirstEauMonth(monthKey);
   const billElec = bill?.montant_facture_elec != null ? Number(bill.montant_facture_elec) : null;
-  const part = r && Number(r.montant_part) > 0 ? Number(r.montant_part) : null;
+  const partDh = billElec != null ? Number(r?.montant_part ?? 0) : null;
   const conso = prevKnown != null && currKnown != null ? calcElecConso(prevKnown, currKnown) : null;
   const prevLbl = monthLabel(previousMonthKey(monthKey));
   const currLbl = monthLabel(monthKey);
@@ -80,8 +91,7 @@ function renderElecPersonBlock(monthKey, p) {
     body = `
       ${renderUtilityKvRow(`Relevé ${prevLbl} :`, prevKnown != null ? String(prevKnown) : "—")}
       ${renderUtilityKvRow(`Relevé ${currLbl} :`, String(currKnown))}
-      ${renderUtilityKvRow("Conso :", conso != null ? `${conso} kWh` : "—")}
-      ${renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)}`;
+      ${renderUtilityKvRow("Conso :", conso != null ? `${conso} kWh` : "—")}`;
   } else if (!isAdmin || billElec == null) {
     body = `<div class="small-label">${billElec == null ? "Saisissez le montant facture ci-dessous." : "Relevé non saisi."}</div>`;
   } else {
@@ -103,7 +113,7 @@ function renderElecPersonBlock(monthKey, p) {
 
   return `
     <div class="reimb-block utility-meter-col" style="border-color:var(--month)">
-      <div class="reimb-title" style="color:var(--month)">${esc(personName(p))}</div>
+      ${renderPersonHead(personName(p), partDh, "var(--month)")}
       ${body}
     </div>`;
 }
@@ -135,15 +145,13 @@ function renderElecCard(monthKey) {
 function renderWaterPersonBlock(monthKey, p) {
   const bill = getBill(monthKey);
   const s = bill ? waterShare(bill.id, p.id) : null;
-  const part = s && Number(s.montant_part) > 0 ? Number(s.montant_part) : null;
   const waterTotal = bill?.montant_facture_eau != null;
+  const partDh = waterTotal ? Number(s?.montant_part ?? 0) : null;
 
   return `
     <div class="reimb-block" style="border-color:var(--week)">
-      <div class="reimb-title" style="color:var(--week)">${esc(personName(p))}</div>
-      ${waterTotal
-    ? renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)
-    : `<div class="small-label">Saisissez le montant facture ci-dessous.</div>`}
+      ${renderPersonHead(personName(p), partDh, "var(--week)")}
+      ${!waterTotal ? `<div class="small-label">Saisissez le montant facture ci-dessous.</div>` : ""}
     </div>`;
 }
 
