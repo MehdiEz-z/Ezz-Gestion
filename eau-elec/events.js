@@ -1,15 +1,9 @@
-import {
-  getOwnerUtilityPaymentMethod,
-  setOwnerUtilityPaymentMethod,
-  dismissModal,
-  saveSubTab,
-} from "../shared/ui-persist.js";
+import { dismissModal, saveSubTab } from "../shared/ui-persist.js";
 import { getActiveModule } from "../shared/router.js";
 import {
-  ui, state,
+  ui,
   addPerson, updatePerson, setPersonAppOwner,
-  saveElecBillTotal, saveElecMeters, saveWaterMonth,
-  markElecPaid, markWaterPaid,
+  saveElecBillTotal, saveWaterMonth,
 } from "./data.js";
 import { render } from "./render.js";
 import { guardAction, guardFormSubmit } from "../shared/submit-busy.js";
@@ -64,62 +58,6 @@ async function onClick(e) {
       render();
     });
   }
-  else if (action === "pick-payment-method") {
-    const form = target.closest("form");
-    if (!form) return;
-    form.querySelectorAll("[data-action='pick-payment-method']").forEach(b => {
-      b.classList.remove("active-month", "active-week");
-    });
-    target.classList.add(target.dataset.value === "especes" ? "active-week" : "active-month");
-    const hidden = form.querySelector("[name='payment_method']");
-    if (hidden) hidden.value = target.dataset.value;
-  }
-  else if (action === "pay-elec") {
-    const personId = target.dataset.personId;
-    const monthKey = target.dataset.monthKey;
-    const forceModal = target.dataset.choosePm === "1";
-    const p = state.persons.find(x => x.id === personId);
-    if (p?.is_app_owner) {
-      const stored = getOwnerUtilityPaymentMethod();
-      if (!forceModal && stored) {
-        await guardAction(target, async () => {
-          await markElecPaid(monthKey, personId, stored);
-          render();
-        });
-        return;
-      }
-      ui.modal = { type: "utility-pay", utility: "elec", monthKey, personId };
-      render();
-    } else {
-      await guardAction(target, async () => {
-        await markElecPaid(monthKey, personId);
-        render();
-      });
-    }
-  }
-  else if (action === "pay-water") {
-    const personId = target.dataset.personId;
-    const monthKey = target.dataset.monthKey;
-    const forceModal = target.dataset.choosePm === "1";
-    const p = state.persons.find(x => x.id === personId);
-    if (p?.is_app_owner) {
-      const stored = getOwnerUtilityPaymentMethod();
-      if (!forceModal && stored) {
-        await guardAction(target, async () => {
-          await markWaterPaid(monthKey, personId, stored);
-          render();
-        });
-        return;
-      }
-      ui.modal = { type: "utility-pay", utility: "water", monthKey, personId };
-      render();
-    } else {
-      await guardAction(target, async () => {
-        await markWaterPaid(monthKey, personId);
-        render();
-      });
-    }
-  }
   else if (action === "close-modal") { dismissModal(ui); render(); }
 }
 
@@ -130,44 +68,25 @@ async function onSubmit(e) {
   e.preventDefault();
 
   await guardFormSubmit(form, async () => {
-  const type = form.dataset.form;
+    const type = form.dataset.form;
 
-  if (type === "add-person") {
-    await addPerson(form.first_name.value, form.last_name.value, form.phone.value);
-    form.reset();
-    render();
-  }
-  else if (type === "edit-person") {
-    const ok = await updatePerson(form.dataset.personId, form.first_name.value, form.last_name.value, form.phone.value);
-    if (ok) ui.modal = null;
-    render();
-  }
-  else if (type === "save-elec-bill") {
-    await saveElecBillTotal(form.dataset.monthKey, form.bill_total.value);
-    render();
-  }
-  else if (type === "save-elec-meters") {
-    await saveElecMeters(form.dataset.monthKey, form.dataset.personId, {
-      prevMeter: form.prev_meter?.value,
-      currMeter: form.curr_meter?.value,
-    });
-    render();
-  }
-  else if (type === "save-water-bill") {
-    await saveWaterMonth(form.dataset.monthKey, form.bill_total.value);
-    render();
-  }
-  else if (type === "confirm-utility-pay") {
-    const { monthKey, personId, utility } = form.dataset;
-    const pm = form.payment_method?.value || "banque";
-    const ok = utility === "water"
-      ? await markWaterPaid(monthKey, personId, pm)
-      : await markElecPaid(monthKey, personId, pm);
-    if (ok) {
-      setOwnerUtilityPaymentMethod(pm);
-      ui.modal = null;
+    if (type === "add-person") {
+      await addPerson(form.first_name.value, form.last_name.value, form.phone.value);
+      form.reset();
+      render();
     }
-    render();
-  }
+    else if (type === "edit-person") {
+      const ok = await updatePerson(form.dataset.personId, form.first_name.value, form.last_name.value, form.phone.value);
+      if (ok) ui.modal = null;
+      render();
+    }
+    else if (type === "save-elec-bill") {
+      await saveElecBillTotal(form.dataset.monthKey, form.bill_total.value);
+      render();
+    }
+    else if (type === "save-water-bill") {
+      await saveWaterMonth(form.dataset.monthKey, form.bill_total.value);
+      render();
+    }
   });
 }
