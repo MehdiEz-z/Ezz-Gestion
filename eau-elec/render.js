@@ -144,20 +144,36 @@ function renderMonthPanel() {
     </div>`;
 }
 
+function viewedMonthOrActive() {
+  const mk = ui.viewedMonthKey || activeMonthKey();
+  return mk < EAU_START_MONTH ? EAU_START_MONTH : mk;
+}
+
 export function render() {
   preserveScroll(() => {
+  const monthKey = viewedMonthOrActive();
+  ui.viewedMonthKey = monthKey;
+
   const controls = document.getElementById("maison-controls");
   if (controls) controls.style.display = "flex";
 
-  if (ui.viewedMonthKey) {
-    document.getElementById("month-btn-label").textContent = monthChipLabel(ui.viewedMonthKey);
+  const monthLabelEl = document.getElementById("month-btn-label");
+  if (monthLabelEl) monthLabelEl.textContent = monthChipLabel(monthKey);
+
+  const subtabs = document.getElementById("subtabs");
+  if (subtabs) subtabs.innerHTML = "";
+
+  const main = document.getElementById("main");
+  if (main) {
+    try {
+      main.innerHTML = `<div class="stack">${renderEauElecCard(monthKey)}</div>`;
+    } catch (err) {
+      console.error("eau-elec render", err);
+      main.innerHTML = `<div class="stack"><div class="small-label">Erreur affichage. Rechargez la page.</div></div>`;
+    }
   }
 
-  document.getElementById("subtabs").innerHTML = "";
-  document.getElementById("main").innerHTML =
-    `<div class="stack">${renderEauElecCard(ui.viewedMonthKey)}</div>`;
-
-  document.getElementById("modal-root").innerHTML =
-    ui.monthPanelOpen ? renderMonthPanel() : "";
+  const modalRoot = document.getElementById("modal-root");
+  if (modalRoot) modalRoot.innerHTML = ui.monthPanelOpen ? renderMonthPanel() : "";
   });
 }
