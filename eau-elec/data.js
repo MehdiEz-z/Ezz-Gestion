@@ -333,7 +333,6 @@ export async function saveElecBillTotal(monthKey, billTotal) {
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture élec."), true); return false; }
   bill.elec_bill_total = total;
 
-  await recalcElecShares(monthKey, true);
   flash("Facture électricité enregistrée.");
   return true;
 }
@@ -468,13 +467,9 @@ export async function saveElecMonth(monthKey, billTotal, personInputs) {
 
 export async function saveWaterMonth(monthKey, billTotal) {
   if (!isAdmin) return false;
-  if (state.persons.length === 0) { flash("Ajoutez des personnes dans le Référentiel.", true); return false; }
 
   const total = Number(billTotal);
   if (!Number.isFinite(total) || total <= 0) { flash("Facture eau invalide.", true); return false; }
-
-  const share = calcWaterShare(total, state.persons.length);
-  if (share == null) { flash("Impossible de calculer la part eau.", true); return false; }
 
   const bill = await ensureBill(monthKey);
   if (!bill) return false;
@@ -485,31 +480,7 @@ export async function saveWaterMonth(monthKey, billTotal) {
   if (billErr) { flash(getErrorMessage(billErr, "Erreur enregistrement facture eau."), true); return false; }
   bill.water_bill_total = total;
 
-  const roundedShare = roundShare(share);
-
-  for (const p of state.persons) {
-    if (waterShare(bill.id, p.id)?.paid_at) continue;
-    const existing = waterShare(bill.id, p.id);
-    const payload = {
-      bill_id: bill.id,
-      person_id: p.id,
-      share_amount: roundedShare,
-    };
-
-    if (existing) {
-      const { data, error } = await supabaseClient.from("utility_water_shares")
-        .update(payload).eq("id", existing.id).select().single();
-      if (error) { flash(getErrorMessage(error, "Erreur enregistrement part eau."), true); return false; }
-      Object.assign(existing, data);
-    } else {
-      const { data, error } = await supabaseClient.from("utility_water_shares")
-        .insert(payload).select().single();
-      if (error) { flash(getErrorMessage(error, "Erreur enregistrement part eau."), true); return false; }
-      state.waterShares.push(data);
-    }
-  }
-
-  flash("Eau enregistrée.");
+  flash("Facture eau enregistrée.");
   return true;
 }
 
