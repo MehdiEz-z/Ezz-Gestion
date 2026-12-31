@@ -29,6 +29,12 @@ async function onClick(e) {
     ui.monthPanelOpen = false;
     render();
   }
+  else if (action === "toggle-card") {
+    const key = target.dataset.key;
+    if (ui.expanded.has(key)) ui.expanded.delete(key);
+    else ui.expanded.add(key);
+    render();
+  }
 }
 
 async function onSubmit(e) {

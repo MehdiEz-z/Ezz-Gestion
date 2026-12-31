@@ -2,7 +2,7 @@ import {
   state, ui,
   personName, getBill, elecReading, waterShare,
   getPrevMeter, calcElecConso, isFirstEauMonth,
-  monthElecStatus, monthWaterStatus, personRecap, recapBadge,
+  monthElecStatus, monthWaterStatus, personRecap,
 } from "./data.js";
 import { isAdmin } from "../shared/auth.js";
 import {
@@ -18,14 +18,32 @@ function renderUtilityKvRow(label, value, bold = false) {
     </div>`;
 }
 
-function renderMonthCardHead(title, titleColor, monthKey, status) {
+function cardOpen(toggleKey) {
+  return ui.expanded.has(toggleKey);
+}
+
+function renderMonthCardHead(title, titleColor, monthKey, status, toggleKey) {
+  const open = cardOpen(toggleKey);
+  const badgeHtml = status.label === "Mois en cours"
+    ? `<span class="badge ${status.cls}">${esc(status.label)}</span>`
+    : "";
   return `
-    <div class="card-head">
+    <div class="card-head" data-action="toggle-card" data-key="${toggleKey}">
       <div>
         <div class="card-title" style="color:${titleColor}">${title}</div>
         <div class="card-range">${monthLabel(monthKey)}</div>
-        <span class="badge ${status.cls}">${esc(status.label)}</span>
+        ${badgeHtml}
       </div>
+      <span class="chevron">${open ? "▲" : "▼"}</span>
+    </div>`;
+}
+
+function renderSimpleCardHead(title, toggleKey) {
+  const open = cardOpen(toggleKey);
+  return `
+    <div class="card-head" data-action="toggle-card" data-key="${toggleKey}">
+      <div class="card-title">${title}</div>
+      <span class="chevron">${open ? "▲" : "▼"}</span>
     </div>`;
 }
 
@@ -57,7 +75,7 @@ function renderElecPersonBlock(monthKey, p) {
       ${renderUtilityKvRow(`Relevé ${prevLbl} :`, prevKnown != null ? String(prevKnown) : "—")}
       ${renderUtilityKvRow(`Relevé ${currLbl} :`, String(currKnown))}
       ${renderUtilityKvRow("Conso :", conso != null ? `${conso} kWh` : "—")}
-      ${part != null ? renderUtilityKvRow("Part :", `${money(part)} DH`, true) : ""}`;
+      ${renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)}`;
   } else if (!isAdmin || billElec == null) {
     body = `<div class="small-label">${billElec == null ? "Saisissez la facture ci-dessus." : "Relevé non saisi."}</div>`;
   } else {
@@ -102,10 +120,11 @@ function renderElecCard(monthKey) {
     ? `<div class="small-label">Personnes non chargées.</div>`
     : `<div class="utility-person-stack">${state.personnes.map(p => renderElecPersonBlock(monthKey, p)).join("")}</div>`;
 
+  const key = "util:elec";
   return `
     <div class="card" style="border-color:var(--month)">
-      ${renderMonthCardHead("Électricité", "var(--month)", monthKey, status)}
-      <div class="card-body open">
+      ${renderMonthCardHead("Électricité", "var(--month)", monthKey, status, key)}
+      <div class="card-body ${cardOpen(key) ? "open" : ""}">
         ${billBlock}
         ${persons}
       </div>
@@ -121,9 +140,9 @@ function renderWaterPersonBlock(monthKey, p) {
   return `
     <div class="reimb-block" style="border-color:var(--week)">
       <div class="reimb-title" style="color:var(--week)">${esc(personName(p))}</div>
-      ${part != null
-    ? renderUtilityKvRow("Part :", `${money(part)} DH`, true)
-    : `<div class="small-label">${waterTotal ? "—" : "Saisissez la facture ci-dessus."}</div>`}
+      ${waterTotal
+    ? renderUtilityKvRow("Part :", `${money(part ?? 0)} DH`, true)
+    : `<div class="small-label">Saisissez la facture ci-dessus.</div>`}
     </div>`;
 }
 
@@ -145,10 +164,11 @@ function renderWaterCard(monthKey) {
     ? ""
     : `<div class="utility-person-stack">${state.personnes.map(p => renderWaterPersonBlock(monthKey, p)).join("")}</div>`;
 
+  const key = "util:eau";
   return `
     <div class="card" style="border-color:var(--week)">
-      ${renderMonthCardHead("Eau", "var(--week)", monthKey, status)}
-      <div class="card-body open">
+      ${renderMonthCardHead("Eau", "var(--week)", monthKey, status, key)}
+      <div class="card-body ${cardOpen(key) ? "open" : ""}">
         ${billBlock}
         ${persons}
       </div>
@@ -156,37 +176,34 @@ function renderWaterCard(monthKey) {
 }
 
 function renderRecapCard(monthKey) {
+  const key = "util:recap";
   if (state.personnes.length === 0) {
     return `
       <div class="card">
-        <div class="card-head"><div class="card-title">Récapitulatif</div></div>
-        <div class="card-body open"><div class="small-label">Aucune personne.</div></div>
+        ${renderSimpleCardHead("Récapitulatif", key)}
+        <div class="card-body ${cardOpen(key) ? "open" : ""}"><div class="small-label">Aucune personne.</div></div>
       </div>`;
   }
 
   const rows = state.personnes.map((p, i) => {
     const recap = personRecap(monthKey, p.id);
-    const badge = recapBadge(recap);
     const sep = i > 0 ? `<hr class="utility-recap-sep">` : "";
     return `
       ${sep}
       <div class="utility-recap-row">
         <div class="utility-recap-inner">
-          <div class="utility-recap-head">
-            <div class="utility-recap-section-title">${esc(personName(p))}</div>
-            <span class="badge ${badge.cls}">${esc(badge.label)}</span>
-          </div>
-          ${renderUtilityKvRow("Électricité", recap.elec > 0 ? `${money(recap.elec)} DH` : "—")}
-          ${renderUtilityKvRow("Eau", recap.water > 0 ? `${money(recap.water)} DH` : "—")}
-          ${renderUtilityKvRow("Total", recap.total > 0 ? `${money(recap.total)} DH` : "—", true)}
+          <div class="utility-recap-section-title">${esc(personName(p))}</div>
+          ${renderUtilityKvRow("Électricité", `${money(recap.elec)} DH`)}
+          ${renderUtilityKvRow("Eau", `${money(recap.water)} DH`)}
+          ${renderUtilityKvRow("Total", `${money(recap.total)} DH`, true)}
         </div>
       </div>`;
   }).join("");
 
   return `
     <div class="card">
-      <div class="card-head"><div class="card-title">Récapitulatif</div></div>
-      <div class="card-body open">${rows}</div>
+      ${renderSimpleCardHead("Récapitulatif", key)}
+      <div class="card-body ${cardOpen(key) ? "open" : ""}">${rows}</div>
     </div>`;
 }
 
